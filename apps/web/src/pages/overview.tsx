@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
+  Download,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -27,7 +28,12 @@ import {
   Skeleton,
 } from "../components/ui";
 import { VolumeChart } from "../components/volume-chart";
-import { api, type Payment, type TimeseriesPoint } from "../lib/api";
+import {
+  api,
+  rawRequest,
+  type Payment,
+  type TimeseriesPoint,
+} from "../lib/api";
 import {
   cn,
   formatCompactCurrency,
@@ -239,6 +245,45 @@ export function OverviewPage() {
     queryFn: () => api.timeseries(14),
     refetchInterval: 15000,
   });
+
+  const isoDate = (date: Date) =>
+    new Intl.DateTimeFormat("en-CA", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  const today = isoDate(new Date());
+  const reportFrom = isoDate(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000));
+
+  const paymentReportQuery = useQuery({
+    queryKey: ["reports", "payments", reportFrom, today],
+    queryFn: () => api.paymentReport(reportFrom, today),
+  });
+
+  const settlementQuery = useQuery({
+    queryKey: ["reports", "settlement", today],
+    queryFn: () => api.settlementReport(today),
+  });
+
+  const downloadPaymentReport = async () => {
+    const response = await rawRequest({
+      method: "GET",
+      path: `/v1/reports/payments?from=${reportFrom}&to=${today}&format=csv`,
+    });
+    const csv =
+      typeof response.body === "string"
+        ? response.body
+        : JSON.stringify(response.body);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `payflow-payments-${reportFrom}-${today}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
 
   const overview = overviewQuery.data;
   const series = timeseriesQuery.data?.data ?? [];
@@ -471,6 +516,78 @@ export function OverviewPage() {
           </Stagger>
         )}
       </div>
+
+      <Reveal>
+        <Card>
+          <CardHeader className="flex-row items-start justify-between space-y-0">
+            <div>
+              <span className="label-craft">Reporting</span>
+              <CardTitle className="mt-2 text-[22px]">Reports</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Aggregates for the last 30 days, plus settlement for today.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void downloadPaymentReport()}
+              disabled={paymentReportQuery.isFetching}
+            >
+              <Download className="size-3.5" />
+              Export CSV
+            </Button>
+          </CardHeader>
+          <CardContent className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-2xl border border-border/70 bg-background/40 p-4">
+              <div className="flex items-center justify-between">
+                <span className="label-craft">Payment report</span>
+                <Badge variant="outline">
+                  {formatNumber(paymentReportQuery.data?.payments ?? 0)}{" "}
+                  payments
+                </Badge>
+              </div>
+              <p className="display mt-3 text-[30px] leading-none">
+                {formatNumber(paymentReportQuery.data?.payments ?? 0)}
+              </p>
+              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                {formatNumber(paymentReportQuery.data?.succeeded ?? 0)}{" "}
+                succeeded · {formatNumber(paymentReportQuery.data?.failed ?? 0)}{" "}
+                failed · gross{" "}
+                {formatCurrency(paymentReportQuery.data?.gross_minor ?? 0)} ·
+                net {formatCurrency(paymentReportQuery.data?.net_minor ?? 0)}
+              </p>
+              <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground/70">
+                refunded{" "}
+                {formatCurrency(paymentReportQuery.data?.refunded_minor ?? 0)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-border/70 bg-background/40 p-4">
+              <div className="flex items-center justify-between">
+                <span className="label-craft">Settlement · {today}</span>
+                <Badge variant="outline">
+                  {formatCurrency(settlementQuery.data?.net_minor ?? 0)} net
+                </Badge>
+              </div>
+              <p className="display mt-3 text-[30px] leading-none">
+                {formatCurrency(settlementQuery.data?.net_minor ?? 0)}
+              </p>
+              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                captured{" "}
+                {formatCurrency(settlementQuery.data?.captured_minor ?? 0)} ·
+                refunded{" "}
+                {formatCurrency(settlementQuery.data?.refunded_minor ?? 0)} ·
+                paid out{" "}
+                {formatCurrency(settlementQuery.data?.paid_out_minor ?? 0)}
+              </p>
+              <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground/70">
+                dispute loss{" "}
+                {formatCurrency(settlementQuery.data?.dispute_loss_minor ?? 0)}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </Reveal>
 
       <Reveal>
         <ControlRoom />
