@@ -4,7 +4,7 @@ A payment operations **simulator** built with Fastify, SQLite, React, and TypeSc
 
 > **Simulation only.** PayFlow does not accept card numbers, connect to a processor, or move real money. Amounts are integer paise in a SQLite database. It is not a payment service.
 
-A public demo can run on [Render](./DEPLOYMENT.md) as a single Docker service with a persistent disk. The same origin serves the console, API, OpenAPI docs, and background worker.
+A public demo runs on [Render](./DEPLOYMENT.md) as a single Docker service with a persistent disk. The same origin serves the console, API, OpenAPI docs, and background worker.
 
 ## Quick start
 
@@ -18,17 +18,15 @@ npm run dev
 
 Open the console at [http://localhost:5173](http://localhost:5173). The API runs at [http://localhost:4000](http://localhost:4000), with OpenAPI docs at `/docs` and health at `/health`.
 
-The seed command creates sample merchants, activity, and a demo API key at `data/demo-key.json`. The console can sign in with the seeded demo session or a pasted API key. Keep the key file private; it grants access to the demo merchant. Seeding is idempotent, so restarting does not rotate the key or duplicate data.
+The seed creates sample merchants, activity, and a demo API key at `data/demo-key.json`. Seeding is idempotent.
 
 ## What’s included
 
-- Merchant-scoped API keys, request validation, consistent errors, and OpenAPI documentation
-- Idempotent payment, refund, and payout requests
-- Deterministic processor outcomes, job leases, retries, dead letters, reconciliation, and safe dead-job replay
-- Immutable double-entry journals, balance-bounded payouts, and dispute accounting
-- Tokenized payment method metadata; card numbers are not accepted or stored
-- Transactional webhook outbox, HMAC signatures, delivery history, and retry
-- Operations console for payments, refunds, ledger, treasury, methods, webhooks, and API exploration
+- Merchant-scoped API keys, idempotent payments/refunds/payouts, deterministic processor outcomes, retries, dead letters, reconciliation
+- Immutable double-entry journals, balance-bounded payouts, dispute accounting
+- Tokenized payment methods; card numbers are never accepted or stored
+- Transactional webhook outbox, HMAC signatures, delivery history, retry
+- Operations console: overview, payments, refunds, ledger, treasury, methods, webhooks, API keys, reports, playground, architecture
 
 ## Useful commands
 
@@ -37,25 +35,18 @@ npm run dev        # Start API and console
 npm run seed       # Create demo data if the database is empty
 npm run seed:reset # Delete the database and rebuild demo data
 npm run typecheck  # Check API and console TypeScript
-npm test           # Run API tests
+npm test           # Run API and console tests
 npm run build      # Build both applications
 npm run verify     # Typecheck, tests, and production build
 ```
 
-## Configuration
+## Configuration and demo mode
 
-Copy `.env.example` to `.env` to override defaults. The API reads environment variables directly; npm scripts do not load `.env` automatically, so export variables in your shell or use a tool such as `dotenv-cli`.
+Copy `.env.example` to `.env` to override defaults. The API reads environment variables directly; npm scripts do not load `.env` automatically.
 
-Local development binds to `127.0.0.1:4000`. In production, set an absolute `PAYFLOW_DB_PATH`, a unique `PAYFLOW_API_KEY_PEPPER`, and `PAYFLOW_ALLOW_SIMULATOR_CONTROLS=false` unless you are running the public demo.
+Local development binds to `127.0.0.1:4000. In production, set an absolute `PAYFLOW_DB_PATH`, a unique `PAYFLOW_API_KEY_PEPPER`, and `PAYFLOW_ALLOW_SIMULATOR_CONTROLS=false` unless you are running the public demo.
 
-### Demo mode
-
-Set `PAYFLOW_DEMO_MODE=true` to run a public showcase while keeping production guards:
-
-- `GET /v1/demo/session` returns the seeded demo key
-- simulator scenarios such as `approve`, `decline`, and `timeout` stay enabled
-- the in-process webhook sink is available at `/_sink/demo`
-- `POST /v1/demo/reset` becomes available when `PAYFLOW_DEMO_RESET_TOKEN` is set
+Set `PAYFLOW_DEMO_MODE=true` to run a public showcase while keeping production guards: the demo session, simulator scenarios, webhook sink, and reset endpoint become available.
 
 Demo mode never permits wildcard CORS and still requires a non-default API key pepper. See [DEPLOYMENT.md](./DEPLOYMENT.md) for the Render walkthrough, reset command, and security notes.
 
