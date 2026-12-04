@@ -1165,7 +1165,7 @@ select id, payment_id, status, amount_minor, reason from disputes
 ### Quality gate
 
 ```bash
-npm run verify        # typecheck → test → build
+npm run verify        # typecheck → test (api + web) → build
 npm run format:check  # prettier, no writes
 ```
 
