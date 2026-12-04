@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell, Logo } from "./components/layout";
 import { Spinner } from "./components/ui";
 import { AuthProvider, useAuth } from "./lib/auth";
+import { ApiKeysPage } from "./pages/api-keys";
 import { GuidePage } from "./pages/guide";
 import { LedgerPage } from "./pages/ledger";
 import { LoginPage } from "./pages/login";
@@ -57,6 +58,7 @@ function Console() {
           <Route path="treasury" element={<TreasuryPage />} />
           <Route path="webhooks" element={<WebhooksPage />} />
           <Route path="playground" element={<PlaygroundPage />} />
+          <Route path="api-keys" element={<ApiKeysPage />} />
           <Route path="guide" element={<GuidePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

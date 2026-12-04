@@ -1,6 +1,7 @@
 import {
   BookOpen,
   CreditCard,
+  KeyRound,
   Landmark,
   LayoutDashboard,
   Layers,
@@ -132,6 +133,14 @@ export function CommandPalette() {
         group: "Navigate",
         icon: Layers,
         run: go("/guide"),
+      },
+      {
+        id: "api-keys",
+        label: "API Keys",
+        hint: "Create and revoke merchant keys",
+        group: "Navigate",
+        icon: KeyRound,
+        run: go("/api-keys"),
       },
     ];
 

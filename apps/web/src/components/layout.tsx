@@ -2,6 +2,7 @@ import {
   BookOpen,
   CreditCard,
   ExternalLink,
+  KeyRound,
   Landmark,
   LayoutDashboard,
   Layers,
@@ -36,6 +37,7 @@ const NAV = [
   { to: "/methods", label: "Methods", icon: Wallet, index: "07" },
   { to: "/treasury", label: "Treasury", icon: Landmark, index: "08" },
   { to: "/webhooks", label: "Webhooks", icon: Webhook, index: "09" },
+  { to: "/api-keys", label: "API Keys", icon: KeyRound, index: "10" },
 ];
 
 const TITLES: Record<string, string> = {
@@ -48,6 +50,7 @@ const TITLES: Record<string, string> = {
   "/methods": "Payment Methods",
   "/treasury": "Treasury",
   "/webhooks": "Webhooks",
+  "/api-keys": "API Keys",
 };
 
 export function Logo({ compact = false }: { compact?: boolean }) {
