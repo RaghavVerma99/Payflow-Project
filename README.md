@@ -22,11 +22,33 @@ The seed creates sample merchants, activity, and a demo API key at `data/demo-ke
 
 ## What’s included
 
-- Merchant-scoped API keys, idempotent payments/refunds/payouts, deterministic processor outcomes, retries, dead letters, reconciliation
+- Merchant-scoped API keys, idempotent payments/refunds/payouts, deterministic processor outcomes, retries, dead letters, timeout reconciliation
 - Immutable double-entry journals, balance-bounded payouts, dispute accounting
 - Tokenized payment methods; card numbers are never accepted or stored
 - Transactional webhook outbox, HMAC signatures, delivery history, retry
 - Operations console: overview, payments, refunds, ledger, treasury, methods, webhooks, API keys, reports, playground, architecture
+
+### Reliability proof (planned)
+
+The next slice turns the existing ledger and outbox into evidence that survives
+failure. It is **planned, not yet implemented** — see
+[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md) for design,
+phases, and acceptance criteria, and [`RUNBOOK.md`](./RUNBOOK.md) for
+operational procedures.
+
+- k6 load test at 200 requests/second recording p50, p95, and p99, with post-run
+  drain, trial-balance, and reconciliation checks
+- Failure injection harness: kill the worker mid-outbox, duplicate webhooks, and
+  database restart, asserting the ledger still balances
+- Gateway-to-ledger reconciliation job that reports mismatches without mutating
+  journals
+- Outbox lag metric on a small operations dashboard
+- Runbook page covering backlog, crash recovery, duplicate webhooks, database
+  restart, reconciliation mismatches, and load-test regressions
+
+Existing timeout reconciliation (`reconcile_payment`, `reconcile_refund`,
+`reconcile_payout`) resolves `unknown` outcomes via `lookupSimulation`. The planned
+gateway-to-ledger reconciliation is a separate, report-only comparison.
 
 ## Useful commands
 
@@ -44,7 +66,7 @@ npm run verify     # Typecheck, tests, and production build
 
 Copy `.env.example` to `.env` to override defaults. The API reads environment variables directly; npm scripts do not load `.env` automatically.
 
-Local development binds to `127.0.0.1:4000. In production, set an absolute `PAYFLOW_DB_PATH`, a unique `PAYFLOW_API_KEY_PEPPER`, and `PAYFLOW_ALLOW_SIMULATOR_CONTROLS=false` unless you are running the public demo.
+Local development binds to `127.0.0.1:4000`. In production, set an absolute `PAYFLOW_DB_PATH`, a unique `PAYFLOW_API_KEY_PEPPER`, and `PAYFLOW_ALLOW_SIMULATOR_CONTROLS=false` unless you are running the public demo.
 
 Set `PAYFLOW_DEMO_MODE=true` to run a public showcase while keeping production guards: the demo session, simulator scenarios, webhook sink, and reset endpoint become available.
 
@@ -66,9 +88,18 @@ Full instructions, the environment matrix, reset workflow, and troubleshooting a
 ```text
 apps/api/  Fastify API, SQLite schema and migrations, worker, simulator
 apps/web/  React operations console
+docs/      Reliability blueprint and planning documents
+load/      k6 load profiles (planned; not yet present)
+scripts/   Operational/failure-injection scripts (planned; not yet present)
 ```
 
-See [DEEP_DIVE.md](./DEEP_DIVE.md) for state machines, accounting rules, storage details, and walkthroughs.
+See [DEEP_DIVE.md](./DEEP_DIVE.md) for state machines, accounting rules, storage
+details, and walkthroughs. For incidents, see [`RUNBOOK.md`](./RUNBOOK.md). For
+the reliability roadmap, see
+[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md).
+
+Planned commands (not yet implemented): `npm run reconcile -- --from <iso> --to <iso>`,
+`npm run test:failure`, and `npm run load:test`.
 
 ## Scope
 

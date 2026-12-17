@@ -22,14 +22,14 @@ This document is the understanding.
 | New to the codebase       | Part I → Part II → Part V                                    |
 | Reviewing or interviewing | Part I → Part III → Part VII                                 |
 | Building a feature        | Part V (recipes) → Part I (the concept it touches) → Part VI |
-| On call                   | Part V (debugging) → README runbook                          |
+| On call                   | [`RUNBOOK.md`](./RUNBOOK.md) → Part V (debugging) → Part IX  |
 
 **Legend:** `Concept` = the idea · `Where` = the file that implements it ·
 `Lab` = an exercise in Part VI.
 
 ---
 
-# Part I — The sixteen concepts
+# Part I — The eighteen concepts
 
 PayFlow is eighteen ideas wearing a payment costume. Learn these and the codebase
 becomes predictable.
@@ -133,7 +133,7 @@ to authenticate.)
 | Atomicity   | Payment + event + job + idempotency record commit together or not at all |
 | Consistency | A payment always holds a legal status; the books always balance          |
 | Isolation   | Two writers cannot interleave inside `IMMEDIATE` transactions            |
-| Durability  | Committed data survives a crash (WAL, `synchronous = NORMAL`)            |
+| Durability  | Committed data survives a crash (WAL, `synchronous = FULL`)              |
 
 **SQLite rules that shaped the design**
 
@@ -397,6 +397,11 @@ timeout ──▶ "unknown"     ✓ then lookup() → succeeded | failed
 
 Refunds follow the same path (`unknown` → `reconcile_refund`).
 
+This is **outcome reconciliation**: resolving one uncertain processor call. It is
+separate from the planned **gateway-to-ledger reconciliation** job (Part IX),
+which compares recorded gateway settlement facts with posted journals across a
+window and reports mismatches.
+
 > [!IMPORTANT]
 > A timeout is never a decline. Simplifying that away turns the ledger into
 > fiction.
@@ -533,9 +538,11 @@ The event is a row, not a message on a wire. A separate worker picks it up
 later, so a slow or dead endpoint cannot slow down or fail the payment.
 
 **Delivery is per endpoint.** One event may have several endpoints. The worker
-delivers to each active endpoint, records a `webhook_deliveries` row per
-attempt, and never delivers twice to an endpoint that already succeeded — the
-successful endpoints are read back from the delivery log before a retry.
+delivers to each active endpoint and records a `webhook_deliveries` row per
+attempt. On retry it reads back successful delivery rows and skips endpoints
+that were already recorded as delivered. This is at-least-once: a crash after
+the receiver returns 2xx but before the delivery row is committed can still
+produce a duplicate, so receivers should deduplicate by `x-payflow-event-id`.
 
 **Know it if you can answer:** what is the failure mode of publishing to a queue
 _before_ committing the business change? (The event can be delivered for a
@@ -1172,6 +1179,18 @@ npm run format:check  # prettier, no writes
 CI runs exactly this on Node 22 (`.github/workflows/ci.yml`). Nothing merges
 without a green gate.
 
+Planned reliability commands (not yet implemented; see Part IX and
+[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md)):
+
+```bash
+npm run reconcile -- --from <iso> --to <iso>  # gateway-to-ledger comparison
+npm run test:failure                          # kill worker, duplicate webhook, DB restart
+npm run load:test                             # k6 at 200 req/s, p50/p95/p99, post-run checks
+```
+
+For incident procedures (outbox backlog, stale worker, duplicate webhooks, DB
+restart, ledger imbalance, load regression), use [`RUNBOOK.md`](./RUNBOOK.md).
+
 ---
 
 # Part VI — Labs
@@ -1232,26 +1251,30 @@ Each lab takes two minutes and produces an observation you can defend.
 
 ## 8.1 Storage schema
 
-| Table                 | Purpose                    | Principal constraints                               |
-| --------------------- | -------------------------- | --------------------------------------------------- |
-| `merchants`           | Tenant boundary            | `status` limited to `active` or `disabled`          |
-| `api_keys`            | Hashed credentials         | Unique `key_prefix`                                 |
-| `payments`            | Payment state              | `amount_minor > 0`; refunded plus reserved ≤ amount |
-| `payment_attempts`    | One row per processor call | Unique `(payment_id, attempt_number)`               |
-| `payment_events`      | Append-only transition log | Indexed by payment and time                         |
-| `jobs`                | Durable work queue         | Status, attempts, lease, next run time              |
-| `idempotency_records` | Replay cache               | Unique `(merchant_id, operation, idempotency_key)`  |
-| `accounts`            | Ledger accounts            | Unique `(merchant_id, code)`                        |
-| `ledger_transactions` | Journal headers            | Unique `(source_type, source_id)`                   |
-| `ledger_entries`      | Journal lines              | Positive amounts; immutable                         |
-| `refunds`             | Refund state               | `amount_minor > 0`; references payment and merchant |
-| `payment_methods`     | Tokenized instruments      | Type limited to card/upi/bank/wallet                |
-| `webhook_endpoints`   | Delivery targets, secrets  | One row per merchant endpoint                       |
-| `webhook_events`      | Transactional outbox       | Status, attempts, next attempt time                 |
-| `webhook_deliveries`  | Per-endpoint attempts      | One row per attempt                                 |
-| `payouts`             | Money out of payable       | Status, destination, failure code                   |
-| `disputes`            | Chargeback overlay         | Status limited to open/won/lost                     |
-| `dev_sink`            | Development sink           | Records received payloads                           |
+| Table                       | Purpose                    | Principal constraints                                               |
+| --------------------------- | -------------------------- | ------------------------------------------------------------------- |
+| `merchants`                 | Tenant boundary            | `status` limited to `active` or `disabled`                          |
+| `api_keys`                  | Hashed credentials         | Unique `key_prefix`                                                 |
+| `payments`                  | Payment state              | `amount_minor > 0`; refunded plus reserved ≤ amount                 |
+| `payment_attempts`          | One row per processor call | Unique `(payment_id, attempt_number)`                               |
+| `payment_events`            | Append-only transition log | Indexed by payment and time                                         |
+| `jobs`                      | Durable work queue         | Status, attempts, lease, next run time                              |
+| `idempotency_records`       | Replay cache               | Unique `(merchant_id, operation, idempotency_key)`                  |
+| `accounts`                  | Ledger accounts            | Unique `(merchant_id, code)`                                        |
+| `ledger_transactions`       | Journal headers            | Unique `(source_type, source_id)`                                   |
+| `ledger_entries`            | Journal lines              | Positive amounts; immutable                                         |
+| `refunds`                   | Refund state               | `amount_minor > 0`; references payment and merchant                 |
+| `payment_methods`           | Tokenized instruments      | Type limited to card/upi/bank/wallet                                |
+| `webhook_endpoints`         | Delivery targets, secrets  | One row per merchant endpoint                                       |
+| `webhook_events`            | Transactional outbox       | Status, attempts, next attempt time                                 |
+| `webhook_deliveries`        | Per-endpoint attempts      | One row per attempt                                                 |
+| `payouts`                   | Money out of payable       | Status, destination, failure code                                   |
+| `disputes`                  | Chargeback overlay         | Status limited to open/won/lost                                     |
+| `dev_sink`                  | Development sink           | Records received payloads                                           |
+| `gateway_events`            | _Planned_ settlement facts | Append-only gateway facts keyed by event id; used by reconciliation |
+| `reconciliation_runs`       | _Planned_ report headers   | Window, status, checked count, mismatch count, summary              |
+| `reconciliation_mismatches` | _Planned_ mismatch rows    | Category, source, expected/actual amounts, details                  |
+| `worker_heartbeats`         | _Planned_ worker liveness  | Last poll/seen timestamps for dashboard staleness                   |
 
 ```text
 merchants 1 ──< api_keys
@@ -1264,7 +1287,7 @@ payments/refunds ── job.aggregate_id (logical, not a foreign key)
 ```
 
 SQLite is configured on start-up with `journal_mode = WAL`,
-`foreign_keys = ON`, `busy_timeout = 30000`, and `synchronous = NORMAL`. Schema
+`foreign_keys = ON`, `busy_timeout = 30000`, and `synchronous = FULL`. Schema
 changes run as ordered, transactional migrations recorded in
 `schema_migrations`; the initial migration also upgrades databases created by
 earlier versions. Add a new migration for each future schema change and preserve
@@ -1313,10 +1336,113 @@ existing migration files once released.
 
 ---
 
+# Part IX — Reliability proof (planned)
+
+**Status:** documentation-only plan; nothing in this part is implemented yet. The
+full design, audit, phases, and acceptance criteria live in
+[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md), and incident
+procedures live in [`RUNBOOK.md`](./RUNBOOK.md).
+
+The existing ledger and outbox already encode the right invariants. This part adds
+the evidence that they hold under load and failure:
+
+```mermaid
+flowchart LR
+    K["k6 @ 200 req/s"] --> A["API / SQLite"]
+    F["Failure harness"] -->|"SIGKILL worker, DB restart"| W["Worker"]
+    F -->|"replay / retry"| S["Signed webhook sink"]
+    A --> L["Ledger journals"]
+    A --> O["Webhook outbox"]
+    A --> G["gateway_events"]
+    O --> D["Outbox lag metric + dashboard"]
+    G --> R["Reconciliation job"] --> L
+    R --> M["Mismatch reports"]
+    D --> DNS["Console /ops (planned)"]
+    RUN["RUNBOOK.md + console runbook (planned)"] -.-> DNS
+```
+
+### 9.1 Outbox lag and dashboard
+
+- **Definition:** outbox lag is the age of the oldest `webhook_events` row in
+  `pending`/`failed` (exclude `delivered`/`dead`; dead events are their own page).
+- **Surfaces:** planned `GET /v1/ops/status` (authenticated, merchant-scoped) for
+  a small console dashboard with outbox lag, pending/failed/dead counts, queue
+  depth, worker heartbeat age, trial balance, and latest reconciliation result.
+  Optional `GET /metrics` Prometheus text is guarded by `PAYFLOW_METRICS_TOKEN`.
+- **Worker heartbeat:** a small planned `worker_heartbeats` table updated on poll
+  ticks so a stopped worker is distinguishable from a deep queue.
+- **Thresholds:** initial suggestion is warn at 60 s lag, page at 5 min or any dead
+  event/job, page when worker heartbeat is older than 30 s, and always page on an
+  unbalanced ledger. Tune after measured load runs.
+
+### 9.2 Gateway-to-ledger reconciliation
+
+- **Planned input:** append-only `gateway_events` for final settlement facts
+  (`payment.succeeded`, `refund.succeeded`, `payout.paid`, `dispute.lost`), keyed
+  by a unique gateway event id so retries cannot duplicate the fact. Test/dev
+  fixtures can insert events independently so detection is actually exercised.
+- **Planned comparison:** for each source in a time window with a grace period,
+  match gateway facts to posted `ledger_transactions`/`ledger_entries` and report
+  `missing_journal`, `orphan_journal`, `amount_mismatch`, `currency_mismatch`,
+  `duplicate_gateway_event`, and informational `unmatched_pending`.
+- **Planned execution:** durable/scheduled job (`reconcile_gateway`, interval
+  configurable) plus CLI `npm run reconcile -- --from ... --to ...`; results stored
+  in `reconciliation_runs` and `reconciliation_mismatches`, exposed via
+  merchant-scoped API. **Report-only:** never edits entries; corrections require
+  reviewed compensating journals.
+- **Relationship to existing reconciliation:** `reconcile_payment/refund/payout`
+  resolves an `unknown` timeout with `lookupSimulation` (concept 9). The new job
+  compares aggregate settlement facts with the books across a window.
+
+### 9.3 Failure injection scenarios
+
+Run with `npm run test:failure` in an isolated temporary database, with the API
+and standalone worker as separate processes so the worker can be killed without
+the API:
+
+| Scenario               | Injection                                                                                        | Assertion / expected result                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Kill worker mid-outbox | Blocking sink; `SIGKILL` worker while a delivery is in flight; restart                           | Lease expires, job recovers, event eventually delivers; duplicate possible and deduped by event id; ledger balanced |
+| Duplicate webhooks     | Replay/retry a delivered event; sink dedupes by `x-payflow-event-id`                             | At-least-once duplicates visible in delivery log; one business effect; one journal per source                       |
+| Database restart       | File DB; `SIGKILL` service/worker during activity; restart same file                             | `integrity_check = ok`, committed rows survive, leases recover, outbox resumes, balance holds                       |
+| Worker stopped at rest | Stop worker, create payment, observe backlog, start worker                                       | Payment waits; lag/heartbeat show stale; settles and drains after start                                             |
+| Partial endpoints      | One endpoint succeeds, one fails (requires fixing `partially_delivered` status constraint first) | Successful endpoint is skipped; failed endpoint retries; explicit event state                                       |
+
+Every scenario emits JSON evidence with observed counts and assertions, including
+trial balance, per-journal balance, no duplicate `(source_type, source_id)`
+journals, and (when implemented) zero unexplained reconciliation mismatches.
+
+### 9.4 Load profile at 200 requests/second
+
+- **Planned tool:** k6 (`load/k6/payments.js` + wrapper), constant-arrival-rate
+  executor at 200 iterations/second for 3 minutes, unique idempotency keys,
+  isolated temp DB, test-only raised rate limit. Never run against the shared demo.
+- **Recorded metrics:** p50, p95, p99 of `http_req_duration`, achieved RPS,
+  `http_req_failed`, dropped iterations, status counts (`429`/`500`/
+  `SQLITE_BUSY`), plus post-run queue/outbox drain, trial balance, and
+  reconciliation checks.
+- **Proposed initial thresholds:** p95 < 500 ms, p99 < 1000 ms, failure rate < 1%,
+  zero 429s, near-zero dropped iterations. These are hypotheses until the first
+  measured baseline is recorded and committed with environment/commit metadata.
+
+### 9.5 Documentation and operations
+
+- [`RUNBOOK.md`](./RUNBOOK.md) is the on-call page for backlog, duplicate
+  webhooks, worker death, DB restart, reconciliation mismatch, ledger imbalance,
+  and load regression. The planned dashboard links to it and a planned console
+  runbook page mirrors it.
+- Audit findings fixed in docs: `synchronous = FULL` (not NORMAL), “eighteen
+  concepts” (not sixteen), README missing backtick. Known implementation gap to
+  fix before partial-failure tests: `worker.ts` can write
+  `webhook_events.status = 'partially_delivered'`, but the current schema CHECK
+  does not allow that value.
+
+---
+
 <div align="center">
 
 **PayFlow — imaginary money, rigorously accounted for.**
 
-Reference: [`README.md`](./README.md) · API: `/docs` · Deployment: [`DEPLOYMENT.md`](./DEPLOYMENT.md)
+Reference: [`README.md`](./README.md) · API: `/docs` · Deployment: [`DEPLOYMENT.md`](./DEPLOYMENT.md) · Runbook: [`RUNBOOK.md`](./RUNBOOK.md)
 
 </div>

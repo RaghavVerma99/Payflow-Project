@@ -191,24 +191,63 @@ On PowerShell, set the variables with `$env:NAME = "value"` before each command.
 - Keep the disk mounted at `/data`; otherwise every deploy starts empty.
 - Monitor `GET /health`. It checks SQLite and reports queue depth.
 - Watch logs for `request.failed`, `worker.failed`, and repeated webhook retries.
+- Follow [`RUNBOOK.md`](./RUNBOOK.md) for outbox backlog, worker crashes,
+  duplicate webhooks, database restarts, mismatches, and load-test regressions.
 - Do not expose a real API key or reset token in screenshots or recordings.
 - Treat the deployment as a shared demo workspace unless you add per-visitor
   merchant isolation.
 - Back up `/data/payflow.db` before changing the schema or doing a long demo.
   Render disk snapshots or a copy from the Render Shell are both suitable.
 
+## Reliability proof on Render (planned)
+
+The reliability proof is specified in
+[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md) and is not yet
+implemented. When built, it adds:
+
+- An authenticated reliability dashboard (planned console route `/ops`) showing
+  outbox lag, pending/failed/dead webhook events, queue depth, worker heartbeat,
+  trial balance, and the latest reconciliation result.
+- `GET /v1/ops/status` for the dashboard and an optional `GET /metrics` Prometheus
+  endpoint. The metrics endpoint is deployment-level and must be guarded by
+  `PAYFLOW_METRICS_TOKEN`; leave it unset to keep it unavailable.
+- A scheduled gateway-to-ledger reconciliation job
+  (`PAYFLOW_RECONCILIATION_INTERVAL_SECONDS`, default 300) plus a CLI. It is
+  report-only and never edits journals. Existing timeout reconciliation jobs are
+  unchanged.
+- A runbook page in the console that mirrors [`RUNBOOK.md`](./RUNBOOK.md).
+
+Operational notes for these planned features:
+
+- Do **not** run the k6 load test against the Render demo or production service.
+  The default rate limit is 600 requests/minute per IP and the shared disk is not
+  a load-test environment; use an isolated local/test database with its own
+  explicitly raised limit.
+- Failure injection (`npm run test:failure`) and test-only failpoints must run
+  locally/dev/CI only, never on Render. The harness uses separate API/worker
+  processes and temporary SQLite files.
+- Suggested initial alert thresholds: outbox lag > 60 s warn, > 5 min page; any
+  `dead` webhook event or dead job pages; worker heartbeat older than 30 s pages;
+  any unbalanced ledger always pages. Tune after a measured baseline and record
+  the thresholds in the runbook.
+- Keep the planned metrics/token and reconciliation intervals out of public
+  screenshots, and leave `PAYFLOW_WORKER_ENABLED=true` so the worker heartbeat and
+  outbox drain stay active.
+
 ## Troubleshooting
 
-| Symptom                             | Likely cause                             | Fix                                                                                                     |
-| ----------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Build fails on `better-sqlite3`     | Missing native build tools               | The Dockerfile installs Python and a C++ toolchain; rebuild from the repo root.                         |
-| `demo_not_seeded`                   | Disk is empty or the key file is missing | Check logs for the seed step, then restart the service.                                                 |
-| Demo key stopped working            | Pepper changed on a new disk             | Restart so the entrypoint creates a new key, or run `seed:reset`.                                       |
-| Data disappears on deploy           | No disk mounted at `/data`               | Add the persistent disk and set `PAYFLOW_DB_PATH=/data/payflow.db`.                                     |
-| Seed fails with `EACCES` on `/data` | Disk mounted root-owned                  | The entrypoint chowns `/data` before dropping privileges; do not override the image user or entrypoint. |
-| Webhooks to `/_sink/demo` fail      | Wrong port in the seeded URL             | The seed derives the sink URL from `PORT`; reseed after changing ports.                                 |
-| Reset returns `404`                 | Demo mode or reset token is off          | Set `PAYFLOW_DEMO_MODE=true` and `PAYFLOW_DEMO_RESET_TOKEN`.                                            |
-| Service sleeps or stops processing  | Free plan or worker disabled             | Use Starter or higher and keep `PAYFLOW_WORKER_ENABLED=true`.                                           |
+| Symptom                             | Likely cause                                | Fix                                                                                                     |
+| ----------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Build fails on `better-sqlite3`     | Missing native build tools                  | The Dockerfile installs Python and a C++ toolchain; rebuild from the repo root.                         |
+| `demo_not_seeded`                   | Disk is empty or the key file is missing    | Check logs for the seed step, then restart the service.                                                 |
+| Demo key stopped working            | Pepper changed on a new disk                | Restart so the entrypoint creates a new key, or run `seed:reset`.                                       |
+| Data disappears on deploy           | No disk mounted at `/data`                  | Add the persistent disk and set `PAYFLOW_DB_PATH=/data/payflow.db`.                                     |
+| Seed fails with `EACCES` on `/data` | Disk mounted root-owned                     | The entrypoint chowns `/data` before dropping privileges; do not override the image user or entrypoint. |
+| Webhooks to `/_sink/demo` fail      | Wrong port in the seeded URL                | The seed derives the sink URL from `PORT`; reseed after changing ports.                                 |
+| Reset returns `404`                 | Demo mode or reset token is off             | Set `PAYFLOW_DEMO_MODE=true` and `PAYFLOW_DEMO_RESET_TOKEN`.                                            |
+| Service sleeps or stops processing  | Free plan or worker disabled                | Use Starter or higher and keep `PAYFLOW_WORKER_ENABLED=true`.                                           |
+| Webhooks or payments stuck          | Worker stopped, endpoint failing, dead jobs | Check `/health`, logs, and [`RUNBOOK.md`](./RUNBOOK.md); inspect `jobs` and `webhook_events`.           |
+| Ledger or reconciliation concern    | Suspected bug or mismatch                   | Stop writes if unbalanced, snapshot `/data/payflow.db`, and follow [`RUNBOOK.md`](./RUNBOOK.md).        |
 
 ## Security notes
 
