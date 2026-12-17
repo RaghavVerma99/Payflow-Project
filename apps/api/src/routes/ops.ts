@@ -42,7 +42,7 @@ const OpsStatusSchema = z.object({
   reconciliation: z.object({
     last_run_at: z.string().nullable(),
     unresolved_mismatches: z.number().int().nullable(),
-    status: z.literal("not_implemented"),
+    status: z.string(),
   }),
 });
 

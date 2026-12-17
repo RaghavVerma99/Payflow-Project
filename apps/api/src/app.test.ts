@@ -1670,7 +1670,7 @@ describe("ops", () => {
     expect(body.outbox.oldest_pending_age_seconds).toBeGreaterThanOrEqual(119);
     expect(body.ledger.balanced).toBe(true);
     expect(body.worker.enabled).toBe(false);
-    expect(body.reconciliation.status).toBe("not_implemented");
+    expect(body.reconciliation.status).toBe("not_run");
   });
 
   it("exposes guarded prometheus metrics", async () => {

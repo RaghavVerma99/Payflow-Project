@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "../db";
 import { merchantJobSummary } from "./jobs";
 import { trialBalance } from "./ledger";
+import { latestReconciliationSummary } from "./reconciliation";
 
 export interface OutboxLag {
   pending_count: number;
@@ -34,7 +35,7 @@ export interface OpsStatus {
   reconciliation: {
     last_run_at: string | null;
     unresolved_mismatches: number | null;
-    status: "not_implemented";
+    status: string;
   };
 }
 
@@ -150,11 +151,7 @@ export function opsStatus(
       stale,
     },
     ledger: trialBalance(db, merchantId),
-    reconciliation: {
-      last_run_at: null,
-      unresolved_mismatches: null,
-      status: "not_implemented",
-    },
+    reconciliation: latestReconciliationSummary(db, merchantId),
   };
 }
 

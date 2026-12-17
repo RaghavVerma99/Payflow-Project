@@ -329,7 +329,7 @@ export interface OpsStatus {
   reconciliation: {
     last_run_at: string | null;
     unresolved_mismatches: number | null;
-    status: "not_implemented";
+    status: string;
   };
 }
 
