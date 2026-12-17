@@ -8,6 +8,7 @@ import { GuidePage } from "./pages/guide";
 import { LedgerPage } from "./pages/ledger";
 import { LoginPage } from "./pages/login";
 import { MethodsPage } from "./pages/methods";
+import { OpsPage } from "./pages/ops";
 import { OverviewPage } from "./pages/overview";
 import { PaymentsPage } from "./pages/payments";
 import { PlaygroundPage } from "./pages/playground";
@@ -59,6 +60,7 @@ function Console() {
           <Route path="webhooks" element={<WebhooksPage />} />
           <Route path="playground" element={<PlaygroundPage />} />
           <Route path="api-keys" element={<ApiKeysPage />} />
+          <Route path="ops" element={<OpsPage />} />
           <Route path="guide" element={<GuidePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

@@ -1,4 +1,5 @@
 import {
+  Activity,
   BookOpen,
   CreditCard,
   ExternalLink,
@@ -38,6 +39,7 @@ const NAV = [
   { to: "/treasury", label: "Treasury", icon: Landmark, index: "08" },
   { to: "/webhooks", label: "Webhooks", icon: Webhook, index: "09" },
   { to: "/api-keys", label: "API Keys", icon: KeyRound, index: "10" },
+  { to: "/ops", label: "Operations", icon: Activity, index: "11" },
 ];
 
 const TITLES: Record<string, string> = {
@@ -51,6 +53,7 @@ const TITLES: Record<string, string> = {
   "/treasury": "Treasury",
   "/webhooks": "Webhooks",
   "/api-keys": "API Keys",
+  "/ops": "Operations",
 };
 
 export function Logo({ compact = false }: { compact?: boolean }) {

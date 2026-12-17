@@ -298,6 +298,41 @@ export interface JobsResponse {
   };
 }
 
+export interface OpsStatus {
+  outbox: {
+    pending_count: number;
+    failed_count: number;
+    dead_count: number;
+    oldest_pending_at: string | null;
+    oldest_pending_age_seconds: number | null;
+  };
+  jobs: {
+    by_status: Record<string, number>;
+    oldest_active_at: string | null;
+    oldest_active_age_seconds: number | null;
+  };
+  worker: {
+    enabled: boolean;
+    stale: boolean;
+    heartbeats: {
+      worker_id: string;
+      last_seen_at: string;
+      last_poll_at: string;
+      age_seconds: number;
+    }[];
+  };
+  ledger: {
+    balanced: boolean;
+    debits_minor: number;
+    credits_minor: number;
+  };
+  reconciliation: {
+    last_run_at: string | null;
+    unresolved_mismatches: number | null;
+    status: "not_implemented";
+  };
+}
+
 export interface TimeseriesPoint {
   date: string;
   payments: number;
@@ -647,6 +682,7 @@ export const api = {
     request<JobsResponse>(`/v1/jobs${queryString(params ?? {})}`),
   retryJob: (id: string) =>
     request<Job>(`/v1/jobs/${id}/retry`, { method: "POST" }),
+  opsStatus: () => request<OpsStatus>("/v1/ops/status"),
 
   apiKeys: () => request<{ data: ApiKey[] }>("/v1/api_keys"),
   createApiKey: (name?: string | null) =>

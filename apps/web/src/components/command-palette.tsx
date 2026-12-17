@@ -1,4 +1,5 @@
 import {
+  Activity,
   BookOpen,
   CreditCard,
   KeyRound,
@@ -141,6 +142,14 @@ export function CommandPalette() {
         group: "Navigate",
         icon: KeyRound,
         run: go("/api-keys"),
+      },
+      {
+        id: "ops",
+        label: "Operations",
+        hint: "Outbox lag, worker heartbeat, ledger health",
+        group: "Navigate",
+        icon: Activity,
+        run: go("/ops"),
       },
     ];
 
