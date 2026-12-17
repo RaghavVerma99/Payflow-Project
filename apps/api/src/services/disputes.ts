@@ -12,6 +12,7 @@ import {
 import { disputeJournalLines, postJournal } from "./ledger";
 import { paymentCapacity } from "./payment-capacity";
 import { emitWebhookEvent } from "./webhooks";
+import { recordGatewayEvent } from "./gateway-events";
 
 export interface CreateDisputeInput {
   merchantId: string;
@@ -116,6 +117,16 @@ export function resolveDispute(
           sourceType: "dispute",
           sourceId: dispute.id,
           lines: disputeJournalLines(dispute.amountMinor),
+        });
+        recordGatewayEvent(t, {
+          gatewayEventId: `gw_dispute_${dispute.id}_lost`,
+          merchantId,
+          sourceType: "dispute",
+          sourceId: dispute.id,
+          type: "dispute.lost",
+          amountMinor: dispute.amountMinor,
+          currency: "INR",
+          payload: { dispute_id: dispute.id, payment_id: dispute.paymentId },
         });
       }
 

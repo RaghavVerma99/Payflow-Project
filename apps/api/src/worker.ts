@@ -27,6 +27,7 @@ import {
   recordDelivery,
 } from "./services/webhooks";
 import { recordWorkerHeartbeat } from "./services/ops";
+import { recordGatewayEvent } from "./services/gateway-events";
 import {
   addSeconds,
   backoffSeconds,
@@ -336,6 +337,16 @@ function applyPaymentOutcome(
         sourceId: payment.id,
         lines: paymentJournalLines(payment.amountMinor),
       });
+      recordGatewayEvent(tx, {
+        gatewayEventId: `gw_payment_${payment.id}_succeeded`,
+        merchantId: payment.merchantId,
+        sourceType: "payment",
+        sourceId: payment.id,
+        type: "payment.succeeded",
+        amountMinor: payment.amountMinor,
+        currency: payment.currency,
+        payload: { payment_id: payment.id },
+      });
       emitWebhookEvent(tx, payment.merchantId, "payment.succeeded", {
         id: payment.id,
         status: "succeeded",
@@ -620,6 +631,16 @@ function settleRefund(
         sourceId: refund.id,
         lines: refundJournalLines(refund.amountMinor),
       });
+      recordGatewayEvent(t, {
+        gatewayEventId: `gw_refund_${refund.id}_succeeded`,
+        merchantId: payment.merchantId,
+        sourceType: "refund",
+        sourceId: refund.id,
+        type: "refund.succeeded",
+        amountMinor: refund.amountMinor,
+        currency: refund.currency,
+        payload: { refund_id: refund.id, payment_id: payment.id },
+      });
 
       emitWebhookEvent(t, payment.merchantId, "refund.succeeded", {
         id: refund.id,
@@ -770,6 +791,16 @@ function processPayout(
           sourceId: payout.id,
           lines: payoutJournalLines(payout.amountMinor),
         });
+        recordGatewayEvent(t, {
+          gatewayEventId: `gw_payout_${payout.id}_paid`,
+          merchantId: payout.merchantId,
+          sourceType: "payout",
+          sourceId: payout.id,
+          type: "payout.paid",
+          amountMinor: payout.amountMinor,
+          currency: payout.currency,
+          payload: { payout_id: payout.id },
+        });
         emitPayoutEvent(t, { ...payout, status: "paid" }, "payout.paid");
         return;
       }
@@ -839,6 +870,16 @@ function reconcilePayout(ctx: WorkerContext, payoutId: string): void {
           sourceType: "payout",
           sourceId: current.id,
           lines: payoutJournalLines(current.amountMinor),
+        });
+        recordGatewayEvent(t, {
+          gatewayEventId: `gw_payout_${current.id}_paid`,
+          merchantId: current.merchantId,
+          sourceType: "payout",
+          sourceId: current.id,
+          type: "payout.paid",
+          amountMinor: current.amountMinor,
+          currency: current.currency,
+          payload: { payout_id: current.id },
         });
         emitPayoutEvent(t, { ...current, status: "paid" }, "payout.paid");
         return;
