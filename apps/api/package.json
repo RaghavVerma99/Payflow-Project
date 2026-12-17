@@ -11,6 +11,7 @@
     "seed": "tsx src/seed.ts",
     "seed:reset": "tsx src/seed.ts --reset",
     "worker": "tsx src/worker-cli.ts",
+    "reconcile": "tsx src/reconcile-cli.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit"

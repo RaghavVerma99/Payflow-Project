@@ -13,6 +13,7 @@ import {
 import type { Db } from "../db";
 import {
   jobs,
+  merchants,
   payments,
   payouts,
   refunds,
@@ -28,7 +29,8 @@ export type JobKind =
   | "reconcile_refund"
   | "process_payout"
   | "reconcile_payout"
-  | "deliver_webhooks";
+  | "deliver_webhooks"
+  | "reconcile_gateway";
 
 export interface EnqueueOptions {
   kind: JobKind;
@@ -320,6 +322,14 @@ function merchantJobCondition(db: Db, merchantId: string) {
             eq(webhookEvents.id, jobs.aggregateId),
             eq(webhookEvents.merchantId, merchantId),
           ),
+        ),
+    ),
+    exists(
+      db
+        .select({ id: merchants.id })
+        .from(merchants)
+        .where(
+          and(eq(merchants.id, jobs.aggregateId), eq(merchants.id, merchantId)),
         ),
     ),
   );

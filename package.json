@@ -20,6 +20,7 @@
     "seed:reset": "npm run seed:reset -w @payflow/api",
     "test": "npm run test -w @payflow/api && npm run test -w @payflow/web",
     "typecheck": "npm run typecheck -w @payflow/api && npm run typecheck -w @payflow/web",
+    "reconcile": "npm run reconcile -w @payflow/api --",
     "verify": "npm run typecheck && npm test && npm run build",
     "format": "prettier --write \"**/*.{ts,tsx,css,md,json}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,css,md,json}\"",

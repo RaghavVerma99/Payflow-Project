@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import type { AppConfig } from "./config";
 import type { Db } from "./db";
 import { addPaymentEvent, transitionPayment } from "./services/payments";
@@ -28,6 +28,7 @@ import {
 } from "./services/webhooks";
 import { recordWorkerHeartbeat } from "./services/ops";
 import { recordGatewayEvent } from "./services/gateway-events";
+import { runReconciliation } from "./services/reconciliation";
 import {
   addSeconds,
   backoffSeconds,
@@ -44,6 +45,7 @@ import {
 } from "./domain";
 import {
   jobs,
+  merchants,
   paymentAttempts,
   paymentMethods,
   payments,
@@ -77,6 +79,9 @@ interface JobPayload {
   event_id?: string;
   scenario?: string;
   processor_reference?: string;
+  merchant_id?: string;
+  window_from?: string;
+  window_to?: string;
 }
 
 export async function runOnce(ctx: WorkerContext): Promise<boolean> {
@@ -173,6 +178,22 @@ async function executeJob(ctx: WorkerContext, job: JobRow): Promise<void> {
       if (!payload.event_id) throw new Error("Missing event_id.");
       await deliverWebhook(ctx, payload.event_id);
       return;
+    case "reconcile_gateway": {
+      const merchantId =
+        (payload.merchant_id as string | undefined) ?? job.aggregateId;
+      if (!merchantId) throw new Error("Missing merchant_id.");
+      const to = (payload.window_to as string | undefined) ?? nowIso();
+      const from =
+        (payload.window_from as string | undefined) ??
+        addSeconds(to, -24 * 3600);
+      runReconciliation(ctx.db, {
+        merchantId,
+        windowFrom: from,
+        windowTo: to,
+        graceSeconds: ctx.config.reconciliationGraceSeconds,
+      });
+      return;
+    }
     case "process_refund":
       if (!payload.refund_id) throw new Error("Missing refund_id.");
       processRefund(ctx, payload.refund_id, payload.scenario, job.attempts);
@@ -678,6 +699,43 @@ function releaseReservation(tx: Db, refund: RefundRow): void {
   }
 }
 
+function enqueueScheduledReconciliation(ctx: WorkerContext): void {
+  const now = nowIso();
+  const windowTo = now;
+  const windowFrom = addSeconds(now, -24 * 3600);
+  const merchantRows = ctx.db
+    .select({ id: merchants.id })
+    .from(merchants)
+    .where(eq(merchants.status, "active"))
+    .all();
+
+  for (const merchant of merchantRows) {
+    const existing = ctx.db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(
+        and(
+          eq(jobs.kind, "reconcile_gateway"),
+          eq(jobs.aggregateId, merchant.id),
+          inArray(jobs.status, ["pending", "retrying", "running"]),
+        ),
+      )
+      .get();
+    if (existing) continue;
+
+    enqueue(ctx.db, {
+      kind: "reconcile_gateway",
+      aggregateId: merchant.id,
+      payload: {
+        merchant_id: merchant.id,
+        window_from: windowFrom,
+        window_to: windowTo,
+      },
+      maxAttempts: ctx.config.maxJobAttempts,
+    });
+  }
+}
+
 export function startWorker(
   ctx: WorkerContext,
   options: { pollMs?: number; maxJobsPerTick?: number } = {},
@@ -686,6 +744,7 @@ export function startWorker(
   const maxJobsPerTick = options.maxJobsPerTick ?? 20;
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
+  let reconcileTimer: NodeJS.Timeout | null = null;
 
   const heartbeat = () => {
     try {
@@ -713,10 +772,31 @@ export function startWorker(
   timer = setTimeout(tick, 25);
   timer.unref();
 
+  if (ctx.config.reconciliationIntervalSeconds > 0) {
+    const schedule = () => {
+      try {
+        enqueueScheduledReconciliation(ctx);
+      } catch (error) {
+        ctx.logger?.error(
+          { err: String(error) },
+          "worker.reconcile_schedule_failed",
+        );
+      }
+    };
+    reconcileTimer = setInterval(
+      schedule,
+      ctx.config.reconciliationIntervalSeconds * 1000,
+    );
+    reconcileTimer.unref();
+    // Schedule one soon after startup.
+    setTimeout(schedule, 1000).unref();
+  }
+
   return {
     stop: () => {
       stopped = true;
       if (timer) clearTimeout(timer);
+      if (reconcileTimer) clearInterval(reconcileTimer);
     },
   };
 }

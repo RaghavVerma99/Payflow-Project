@@ -12,6 +12,8 @@ export interface AppConfig {
   workerPollMs: number;
   workerLeaseSeconds: number;
   maxJobAttempts: number;
+  reconciliationIntervalSeconds: number;
+  reconciliationGraceSeconds: number;
   allowSimulatorControls: boolean;
   demoMode: boolean;
   demoResetToken: string | null;
@@ -119,6 +121,20 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       1,
       100,
     ),
+    reconciliationIntervalSeconds: int(
+      "PAYFLOW_RECONCILIATION_INTERVAL_SECONDS",
+      process.env.PAYFLOW_RECONCILIATION_INTERVAL_SECONDS,
+      env === "test" ? 0 : 300,
+      0,
+      86_400,
+    ),
+    reconciliationGraceSeconds: int(
+      "PAYFLOW_RECONCILIATION_GRACE_SECONDS",
+      process.env.PAYFLOW_RECONCILIATION_GRACE_SECONDS,
+      30,
+      0,
+      3600,
+    ),
     allowSimulatorControls: bool(
       process.env.PAYFLOW_ALLOW_SIMULATOR_CONTROLS,
       env !== "production" || demoMode,
@@ -168,6 +184,18 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     ["PAYFLOW_WORKER_POLL_MS", config.workerPollMs, 10, 60_000],
     ["PAYFLOW_WORKER_LEASE_SECONDS", config.workerLeaseSeconds, 5, 86_400],
     ["PAYFLOW_MAX_JOB_ATTEMPTS", config.maxJobAttempts, 1, 100],
+    [
+      "PAYFLOW_RECONCILIATION_INTERVAL_SECONDS",
+      config.reconciliationIntervalSeconds,
+      0,
+      86_400,
+    ],
+    [
+      "PAYFLOW_RECONCILIATION_GRACE_SECONDS",
+      config.reconciliationGraceSeconds,
+      0,
+      3600,
+    ],
     ["PAYFLOW_IDEMPOTENCY_TTL_HOURS", config.idempotencyTtlHours, 0, 8760],
     ["PAYFLOW_DEFAULT_PAGE_SIZE", config.defaultPageSize, 1, 500],
     ["PAYFLOW_MAX_PAGE_SIZE", config.maxPageSize, 1, 500],
