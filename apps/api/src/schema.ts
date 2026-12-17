@@ -225,6 +225,47 @@ export const devSink = sqliteTable("dev_sink", {
   receivedAt: text("received_at").notNull(),
 });
 
+export const gatewayEvents = sqliteTable("gateway_events", {
+  id: text("id").primaryKey(),
+  gatewayEventId: text("gateway_event_id").notNull(),
+  merchantId: text("merchant_id").notNull(),
+  sourceType: text("source_type").notNull(),
+  sourceId: text("source_id").notNull(),
+  type: text("type").notNull(),
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  occurredAt: text("occurred_at").notNull(),
+  ingestedAt: text("ingested_at").notNull(),
+  payload: text("payload").notNull(),
+});
+
+export const reconciliationRuns = sqliteTable("reconciliation_runs", {
+  id: text("id").primaryKey(),
+  merchantId: text("merchant_id").notNull(),
+  windowFrom: text("window_from").notNull(),
+  windowTo: text("window_to").notNull(),
+  status: text("status").notNull(),
+  checkedCount: integer("checked_count").notNull().default(0),
+  mismatchCount: integer("mismatch_count").notNull().default(0),
+  summary: text("summary"),
+  createdAt: text("created_at").notNull(),
+  finishedAt: text("finished_at"),
+});
+
+export const reconciliationMismatches = sqliteTable("reconciliation_mismatches", {
+  id: text("id").primaryKey(),
+  runId: text("run_id").notNull(),
+  merchantId: text("merchant_id").notNull(),
+  category: text("category").notNull(),
+  sourceType: text("source_type"),
+  sourceId: text("source_id"),
+  gatewayEventId: text("gateway_event_id"),
+  expectedMinor: integer("expected_minor"),
+  actualMinor: integer("actual_minor"),
+  details: text("details"),
+  createdAt: text("created_at").notNull(),
+});
+
 export type PaymentRow = typeof payments.$inferSelect;
 export type PaymentAttemptRow = typeof paymentAttempts.$inferSelect;
 export type PaymentEventRow = typeof paymentEvents.$inferSelect;
@@ -238,3 +279,7 @@ export type WebhookEventRow = typeof webhookEvents.$inferSelect;
 export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
 export type PayoutRow = typeof payouts.$inferSelect;
 export type DisputeRow = typeof disputes.$inferSelect;
+export type GatewayEventRow = typeof gatewayEvents.$inferSelect;
+export type ReconciliationRunRow = typeof reconciliationRuns.$inferSelect;
+export type ReconciliationMismatchRow =
+  typeof reconciliationMismatches.$inferSelect;

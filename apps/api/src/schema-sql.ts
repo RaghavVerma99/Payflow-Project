@@ -262,6 +262,51 @@ CREATE TABLE IF NOT EXISTS dev_sink (
 );
 CREATE INDEX IF NOT EXISTS ix_sink_token ON dev_sink(token, received_at);
 
+CREATE TABLE IF NOT EXISTS gateway_events (
+  id TEXT PRIMARY KEY,
+  gateway_event_id TEXT NOT NULL UNIQUE,
+  merchant_id TEXT NOT NULL REFERENCES merchants(id),
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  type TEXT NOT NULL,
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  occurred_at TEXT NOT NULL,
+  ingested_at TEXT NOT NULL,
+  payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_gateway_events_merchant_occurred ON gateway_events(merchant_id, occurred_at, id);
+CREATE INDEX IF NOT EXISTS ix_gateway_events_source ON gateway_events(source_type, source_id);
+
+CREATE TABLE IF NOT EXISTS reconciliation_runs (
+  id TEXT PRIMARY KEY,
+  merchant_id TEXT NOT NULL REFERENCES merchants(id),
+  window_from TEXT NOT NULL,
+  window_to TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('running','completed','failed')),
+  checked_count INTEGER NOT NULL DEFAULT 0,
+  mismatch_count INTEGER NOT NULL DEFAULT 0,
+  summary TEXT,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_reconciliation_runs_merchant ON reconciliation_runs(merchant_id, created_at, id);
+
+CREATE TABLE IF NOT EXISTS reconciliation_mismatches (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES reconciliation_runs(id),
+  merchant_id TEXT NOT NULL REFERENCES merchants(id),
+  category TEXT NOT NULL,
+  source_type TEXT,
+  source_id TEXT,
+  gateway_event_id TEXT,
+  expected_minor INTEGER,
+  actual_minor INTEGER,
+  details TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_reconciliation_mismatches_run ON reconciliation_mismatches(run_id, created_at, id);
+
 CREATE TRIGGER IF NOT EXISTS trg_ledger_entries_no_update
 BEFORE UPDATE ON ledger_entries
 BEGIN
