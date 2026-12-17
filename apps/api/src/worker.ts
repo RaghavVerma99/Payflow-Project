@@ -764,13 +764,11 @@ export function startWorker(
       .finally(() => {
         if (!stopped) {
           timer = setTimeout(tick, pollMs);
-          timer.unref();
         }
       });
   };
 
   timer = setTimeout(tick, 25);
-  timer.unref();
 
   if (ctx.config.reconciliationIntervalSeconds > 0) {
     const schedule = () => {
@@ -787,9 +785,8 @@ export function startWorker(
       schedule,
       ctx.config.reconciliationIntervalSeconds * 1000,
     );
-    reconcileTimer.unref();
     // Schedule one soon after startup.
-    setTimeout(schedule, 1000).unref();
+    setTimeout(schedule, 1000);
   }
 
   return {
