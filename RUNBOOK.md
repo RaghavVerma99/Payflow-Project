@@ -346,7 +346,7 @@ Distinguish two mechanisms:
 
 ---
 
-## 8. Load-test regression (planned k6)
+## 8. Load-test regression (k6)
 
 Run only against an isolated test instance/database — never the shared Render demo
 or production.

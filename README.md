@@ -100,7 +100,7 @@ the reliability roadmap, see
 
 Commands: `npm run reconcile -- --from <iso> --to <iso> [--merchant <id>]` (implemented),
 `npm run test:failure` (implemented failure harness, isolated temp DB), and `npm run load:test`
-(planned).
+(implemented k6 runner; requires local `k6`, uses isolated temp DB, refuses non-local targets).
 
 ## Scope
 
