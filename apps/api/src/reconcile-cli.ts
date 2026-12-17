@@ -33,14 +33,41 @@ try {
         .where(eq(merchants.status, "active"))
         .all();
 
-  const reports = targets.map((merchant) =>
-    runReconciliation(handle.db, {
+  const reports = targets.map((merchant) => {
+    const report = runReconciliation(handle.db, {
       merchantId: merchant.id,
       windowFrom: from,
       windowTo: to,
       graceSeconds: grace ?? config.reconciliationGraceSeconds,
-    }),
-  );
+    });
+    return {
+      run: {
+        id: report.run.id,
+        merchant_id: report.run.merchantId,
+        window_from: report.run.windowFrom,
+        window_to: report.run.windowTo,
+        status: report.run.status,
+        checked_count: report.run.checkedCount,
+        mismatch_count: report.run.mismatchCount,
+        summary: report.run.summary ? JSON.parse(report.run.summary) : null,
+        created_at: report.run.createdAt,
+        finished_at: report.run.finishedAt,
+      },
+      mismatches: report.mismatches.map((m) => ({
+        id: m.id,
+        run_id: m.runId,
+        merchant_id: m.merchantId,
+        category: m.category,
+        source_type: m.sourceType,
+        source_id: m.sourceId,
+        gateway_event_id: m.gatewayEventId,
+        expected_minor: m.expectedMinor,
+        actual_minor: m.actualMinor,
+        details: m.details,
+        created_at: m.createdAt,
+      })),
+    };
+  });
 
   console.log(JSON.stringify({ ok: true, reports }, null, 2));
 } finally {
