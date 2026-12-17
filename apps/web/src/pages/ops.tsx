@@ -1,18 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity,
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   Clock3,
   ExternalLink,
   HeartPulse,
+  RefreshCw,
   Scale,
   Webhook,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { PageHeader } from "../components/layout";
 import { Reveal } from "../components/motion";
 import {
   Badge,
+  Button,
   Card,
   CardContent,
   CardHeader,
@@ -85,72 +88,183 @@ function workerDetail(status: OpsStatus): {
   tone: "good" | "warn" | "bad";
   detail: string;
 } {
-  if (!status.worker.enabled) {
+  const heartbeats = status.worker.heartbeats;
+  const newest = heartbeats[0];
+
+  if (newest && !status.worker.stale) {
     return {
-      label: "Disabled",
-      tone: "warn",
-      detail:
-        "The in-process worker is disabled. A standalone worker must be running to drain jobs.",
-    };
-  }
-  if (status.worker.heartbeats.length === 0) {
-    return {
-      label: "No heartbeat",
-      tone: "bad",
-      detail: "Worker is enabled but has not reported a heartbeat yet.",
-    };
-  }
-  const newest = status.worker.heartbeats[0];
-  if (status.worker.stale) {
-    return {
-      label: "Stale",
-      tone: "bad",
+      label: "Healthy",
+      tone: "good",
       detail: `Last heartbeat ${formatLag(newest.age_seconds)} ago (${newest.worker_id}).`,
     };
   }
+  if (newest && status.worker.stale) {
+    return {
+      label: "Stale",
+      tone: "bad",
+      detail: `Last heartbeat ${formatLag(newest.age_seconds)} ago (${newest.worker_id}). Jobs/outbox may not drain.`,
+    };
+  }
+  if (status.worker.enabled_in_process ?? status.worker.enabled) {
+    return {
+      label: "No heartbeat",
+      tone: "bad",
+      detail:
+        "This process expects a worker, but no heartbeat has been reported yet.",
+    };
+  }
   return {
-    label: "Healthy",
-    tone: "good",
-    detail: `Last heartbeat ${formatLag(newest.age_seconds)} ago (${newest.worker_id}).`,
+    label: "No worker seen",
+    tone: "warn",
+    detail:
+      "No worker heartbeat reported. In split deployments, start the standalone worker; in-process worker is disabled on this API process.",
   };
 }
 
+function reconciliationTone(
+  status: OpsStatus,
+): "good" | "warn" | "bad" | "default" {
+  if (status.reconciliation.status === "not_run") return "warn";
+  if (status.reconciliation.status === "failed") return "bad";
+  if ((status.reconciliation.unresolved_mismatches ?? 0) > 0) return "bad";
+  return "good";
+}
+
 export function OpsPage() {
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["ops-status"],
-    queryFn: () => api.opsStatus(),
-    refetchInterval: 5000,
-  });
+  const { data, isLoading, error, dataUpdatedAt, isFetching, refetch } =
+    useQuery({
+      queryKey: ["ops-status"],
+      queryFn: () => api.opsStatus(),
+      refetchInterval: 5000,
+    });
 
   const worker = data ? workerDetail(data) : null;
   const outboxTone = data
     ? lagTone(data.outbox.oldest_pending_age_seconds)
     : "default";
   const ledgerTone = data ? (data.ledger.balanced ? "good" : "bad") : "default";
+  const deadJobs = data?.jobs.by_status.dead ?? 0;
+  const activeJobs = Object.entries(data?.jobs.by_status ?? {}).reduce(
+    (sum, [status, count]) => (status === "dead" ? sum : sum + count),
+    0,
+  );
+  const hasDeadOutbox = (data?.outbox.dead_count ?? 0) > 0;
+  const hasDeadJobs = deadJobs > 0;
+  const reconMismatch = (data?.reconciliation.unresolved_mismatches ?? 0) > 0;
+  const reconBad = data ? reconciliationTone(data) === "bad" : false;
 
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Reliability"
         title="Operations"
-        description="Live outbox lag, worker heartbeat, and ledger health. This surface is designed for failure drills and load runs."
+        description="Live outbox lag, worker heartbeat, ledger balance, and reconciliation. Designed for failure drills and load runs."
         actions={
-          <a
-            href="/docs"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ExternalLink className="size-3.5" />
-            API docs
-          </a>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw
+                className={`size-3.5 ${isFetching ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </Button>
+            <Link
+              to="/runbook"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <BookOpen className="size-3.5" />
+              Runbook
+            </Link>
+            <a
+              href="/docs"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ExternalLink className="size-3.5" />
+              API docs
+            </a>
+          </div>
         }
       />
+
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+        <Badge variant="secondary" className="font-normal">
+          Polling every 5s
+        </Badge>
+        <span>
+          {dataUpdatedAt
+            ? `Last updated ${relativeTime(new Date(dataUpdatedAt).toISOString())}`
+            : "Not loaded yet"}
+        </span>
+        {isFetching ? <span className="text-primary">Updating…</span> : null}
+      </div>
 
       {error ? (
         <Card className="border-rose-500/25 bg-rose-500/[0.04]">
           <CardContent className="py-4 text-[13px] text-rose-700 dark:text-rose-300">
             Could not load operations status: {(error as Error).message}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {data && worker?.tone === "bad" ? (
+        <Card className="border-rose-500/25 bg-rose-500/[0.04]">
+          <CardContent className="flex items-start gap-3 py-4 text-[13px] text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <div>
+              <p className="font-medium">Worker unhealthy</p>
+              <p className="mt-1 text-rose-700/90 dark:text-rose-300/90">
+                {worker.detail} See Runbook: “Worker dies mid-outbox /
+                mid-flight”.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {data && (hasDeadOutbox || hasDeadJobs) ? (
+        <Card className="border-amber-500/25 bg-amber-500/[0.04]">
+          <CardContent className="flex items-start gap-3 py-4 text-[13px] text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <div>
+              <p className="font-medium">Dead-letter items need review</p>
+              <p className="mt-1 text-amber-800/90 dark:text-amber-200/90">
+                {hasDeadOutbox
+                  ? `Dead outbox events: ${data.outbox.dead_count}. `
+                  : ""}
+                {hasDeadJobs ? `Dead jobs: ${deadJobs}. ` : ""}
+                Inspect{" "}
+                <code className="font-mono text-[11px]">
+                  /v1/webhook_events
+                </code>{" "}
+                and <code className="font-mono text-[11px]">/v1/jobs</code>;
+                follow the runbook before retrying.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {data && (reconBad || reconMismatch) ? (
+        <Card className="border-rose-500/25 bg-rose-500/[0.04]">
+          <CardContent className="flex items-start gap-3 py-4 text-[13px] text-rose-700 dark:text-rose-300">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <div>
+              <p className="font-medium">Reconciliation needs attention</p>
+              <p className="mt-1 text-rose-700/90 dark:text-rose-300/90">
+                Status: {data.reconciliation.status}. Unresolved mismatches:{" "}
+                {data.reconciliation.unresolved_mismatches ?? "unknown"}. Use{" "}
+                <code className="font-mono text-[11px]">
+                  /v1/reconciliation/runs
+                </code>{" "}
+                or the reconcile CLI; do not mutate ledger entries.
+              </p>
+            </div>
           </CardContent>
         </Card>
       ) : null}
@@ -190,9 +304,11 @@ export function OpsPage() {
                 )}
                 detail={`Pending ${data.outbox.pending_count} · Failed ${data.outbox.failed_count} · Dead ${data.outbox.dead_count}`}
                 tone={
-                  data.outbox.dead_count > 0 || data.outbox.failed_count > 0
-                    ? "warn"
-                    : "good"
+                  data.outbox.dead_count > 0
+                    ? "bad"
+                    : data.outbox.failed_count > 0
+                      ? "warn"
+                      : "good"
                 }
               />
             </Reveal>
@@ -259,27 +375,37 @@ export function OpsPage() {
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-[13px] font-medium">Job queue</p>
                     <Badge
-                      variant={data.jobs.by_status.dead ? "danger" : "outline"}
+                      variant={
+                        hasDeadJobs
+                          ? "danger"
+                          : activeJobs > 0
+                            ? "warning"
+                            : "success"
+                      }
                     >
-                      {data.jobs.by_status.dead
-                        ? `${data.jobs.by_status.dead} dead`
-                        : "No dead jobs"}
+                      {activeJobs} active
                     </Badge>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {Object.entries(data.jobs.by_status).length === 0 ? (
+                    {Object.keys(data.jobs.by_status).length === 0 ? (
                       <span className="text-[12px] text-muted-foreground">
-                        No jobs recorded.
+                        No jobs yet.
                       </span>
                     ) : (
                       Object.entries(data.jobs.by_status).map(
                         ([status, count]) => (
-                          <span
+                          <Badge
                             key={status}
-                            className="rounded-full border border-border bg-muted/40 px-2.5 py-1 font-mono text-[10px] text-muted-foreground"
+                            variant={
+                              status === "dead"
+                                ? "danger"
+                                : status === "succeeded"
+                                  ? "success"
+                                  : "secondary"
+                            }
                           >
-                            {status}: {count}
-                          </span>
+                            {status} {count}
+                          </Badge>
                         ),
                       )
                     )}
@@ -304,45 +430,48 @@ export function OpsPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             {isLoading || !data ? (
-              <Skeleton className="h-24 w-full" />
+              <Skeleton className="h-28 w-full" />
             ) : (
               <>
-                <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-background/50 p-4">
-                  <Activity className="mt-0.5 size-4 text-muted-foreground" />
-                  <div>
+                <div className="rounded-xl border border-border/70 bg-background/50 p-4">
+                  <div className="flex items-center gap-2">
+                    <Clock3 className="size-4 text-muted-foreground" />
                     <p className="text-[13px] font-medium">Worker heartbeat</p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                      {worker?.detail}
-                    </p>
                   </div>
+                  <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                    {worker?.detail}
+                  </p>
                 </div>
-                <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-background/50 p-4">
-                  <Scale className="mt-0.5 size-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-[13px] font-medium">Trial balance</p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                      {data.ledger.balanced
-                        ? "Debits equal credits for this merchant."
-                        : "Ledger is unbalanced. Stop and follow the runbook."}
-                    </p>
+                <div className="rounded-xl border border-border/70 bg-background/50 p-4">
+                  <div className="flex items-center gap-2">
+                    <Scale className="size-4 text-muted-foreground" />
+                    <p className="text-[13px] font-medium">Ledger integrity</p>
                   </div>
+                  <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                    {data.ledger.balanced
+                      ? "Trial balance is even for this merchant. Debits equal credits."
+                      : "Trial balance is uneven. Stop payout/refund operations and follow the runbook."}
+                  </p>
                 </div>
-                <div className="flex items-start gap-3 rounded-xl border border-border/70 bg-background/50 p-4">
-                  {data.reconciliation.status === "not_implemented" ? (
-                    <Clock3 className="mt-0.5 size-4 text-muted-foreground" />
-                  ) : data.reconciliation.unresolved_mismatches ? (
-                    <AlertTriangle className="mt-0.5 size-4 text-amber-500" />
-                  ) : (
-                    <CheckCircle2 className="mt-0.5 size-4 text-emerald-500" />
-                  )}
-                  <div>
+                <div className="rounded-xl border border-border/70 bg-background/50 p-4">
+                  <div className="flex items-center gap-2">
+                    {reconciliationTone(data) === "good" ? (
+                      <CheckCircle2 className="size-4 text-emerald-600" />
+                    ) : (
+                      <AlertTriangle className="size-4 text-amber-600" />
+                    )}
                     <p className="text-[13px] font-medium">Reconciliation</p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                      Gateway-to-ledger reconciliation is planned (not
-                      implemented yet). Existing timeout reconciliation jobs
-                      still resolve unknown outcomes.
-                    </p>
                   </div>
+                  <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+                    {data.reconciliation.status === "not_run"
+                      ? "No reconciliation run recorded yet. Run `npm run reconcile -- --from <iso> --to <iso>` or POST /v1/reconciliation/runs."
+                      : `Status: ${data.reconciliation.status}. Unresolved mismatches: ${data.reconciliation.unresolved_mismatches ?? "unknown"}.`}
+                  </p>
+                  {data.reconciliation.last_run_at ? (
+                    <p className="mt-2 text-[11px] text-muted-foreground">
+                      Last run {relativeTime(data.reconciliation.last_run_at)}.
+                    </p>
+                  ) : null}
                 </div>
               </>
             )}

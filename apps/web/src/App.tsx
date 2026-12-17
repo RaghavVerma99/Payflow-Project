@@ -13,6 +13,7 @@ import { OverviewPage } from "./pages/overview";
 import { PaymentsPage } from "./pages/payments";
 import { PlaygroundPage } from "./pages/playground";
 import { RefundsPage } from "./pages/refunds";
+import { RunbookPage } from "./pages/runbook";
 import { TreasuryPage } from "./pages/treasury";
 import { WebhooksPage } from "./pages/webhooks";
 
@@ -61,6 +62,7 @@ function Console() {
           <Route path="playground" element={<PlaygroundPage />} />
           <Route path="api-keys" element={<ApiKeysPage />} />
           <Route path="ops" element={<OpsPage />} />
+          <Route path="runbook" element={<RunbookPage />} />
           <Route path="guide" element={<GuidePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

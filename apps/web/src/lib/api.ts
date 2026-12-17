@@ -313,6 +313,7 @@ export interface OpsStatus {
   };
   worker: {
     enabled: boolean;
+    enabled_in_process?: boolean;
     stale: boolean;
     heartbeats: {
       worker_id: string;
