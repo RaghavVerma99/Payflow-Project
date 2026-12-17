@@ -745,6 +745,7 @@ export function startWorker(
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
   let reconcileTimer: NodeJS.Timeout | null = null;
+  let reconcileStartupTimer: NodeJS.Timeout | null = null;
 
   const heartbeat = () => {
     try {
@@ -786,7 +787,7 @@ export function startWorker(
       ctx.config.reconciliationIntervalSeconds * 1000,
     );
     // Schedule one soon after startup.
-    setTimeout(schedule, 1000);
+    reconcileStartupTimer = setTimeout(schedule, 1000);
   }
 
   return {
@@ -794,6 +795,7 @@ export function startWorker(
       stopped = true;
       if (timer) clearTimeout(timer);
       if (reconcileTimer) clearInterval(reconcileTimer);
+      if (reconcileStartupTimer) clearTimeout(reconcileStartupTimer);
     },
   };
 }
