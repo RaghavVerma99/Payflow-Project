@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   type TEXT NOT NULL,
   payload TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending','delivered','failed','dead')),
+    CHECK (status IN ('pending','delivered','partially_delivered','failed','dead')),
   attempts INTEGER NOT NULL DEFAULT 0,
   next_attempt_at TEXT NOT NULL,
   last_error TEXT,

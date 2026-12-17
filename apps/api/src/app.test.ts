@@ -1014,6 +1014,94 @@ describe("webhooks", () => {
     expect(jobCount("deliver_webhooks", "retrying")).toBeGreaterThan(0);
   });
 
+  it("records partial delivery and retries only the failing endpoint", async () => {
+    const sink = await startSink();
+
+    const bad = await app.inject({
+      method: "POST",
+      url: "/v1/webhook_endpoints",
+      headers: auth(),
+      payload: { url: "http://127.0.0.1:1/unreachable", description: "bad" },
+    });
+    expect(bad.statusCode).toBe(201);
+
+    const good = await app.inject({
+      method: "POST",
+      url: "/v1/webhook_endpoints",
+      headers: auth(),
+      payload: { url: sink.url, description: "good" },
+    });
+    expect(good.statusCode).toBe(201);
+
+    await createPayment({ simulator_scenario: "approve" });
+    await drain();
+
+    const events = (
+      await app.inject({
+        method: "GET",
+        url: "/v1/webhook_events",
+        headers: auth(),
+      })
+    ).json();
+    const partial = events.data.find(
+      (event: { status: string }) => event.status === "partially_delivered",
+    );
+    expect(partial).toBeTruthy();
+    expect(partial.last_error).toBeTruthy();
+    const receivedBeforeRetry = sink.received.length;
+    expect(receivedBeforeRetry).toBeGreaterThanOrEqual(1);
+
+    const deliveries = (
+      await app.inject({
+        method: "GET",
+        url: "/v1/webhook_deliveries",
+        headers: auth(),
+      })
+    ).json();
+    const forEvent = deliveries.data.filter(
+      (row: { event_id: string }) => row.event_id === partial.id,
+    );
+    expect(
+      forEvent.some(
+        (row: { status: string; endpoint_id: string }) =>
+          row.status === "delivered" && row.endpoint_id === good.json().id,
+      ),
+    ).toBe(true);
+    expect(
+      forEvent.some(
+        (row: { status: string; endpoint_id: string }) =>
+          row.status === "failed" && row.endpoint_id === bad.json().id,
+      ),
+    ).toBe(true);
+
+    // Fix the failing endpoint by disabling it, then drain retries.
+    await app.inject({
+      method: "POST",
+      url: `/v1/webhook_endpoints/${bad.json().id}/disable`,
+      headers: auth(),
+    });
+
+    app.sqlite
+      .prepare(
+        "update jobs set next_run_at = ?, status = 'pending' where kind = 'deliver_webhooks' and status in ('retrying', 'pending')",
+      )
+      .run(new Date().toISOString());
+
+    await drain();
+
+    const after = await app.inject({
+      method: "GET",
+      url: `/v1/webhook_events/${partial.id}`,
+      headers: auth(),
+    });
+    expect(after.statusCode).toBe(200);
+    expect(after.json().status).toBe("delivered");
+    // Successful endpoints were already recorded as delivered and must not be re-sent.
+    expect(sink.received.length).toBe(receivedBeforeRetry);
+
+    sink.close();
+  });
+
   it("does not deliver to disabled endpoints", async () => {
     const sink = await startSink();
     const endpoint = await app.inject({

@@ -97,6 +97,11 @@ const DISPUTE_STYLES: Record<DisputeStatus, StatusStyle> = {
 const WEBHOOK_STYLES: Record<WebhookStatus, StatusStyle> = {
   pending: { label: "Pending", variant: "outline", icon: Clock3 },
   delivered: { label: "Delivered", variant: "success", icon: CheckCircle2 },
+  partially_delivered: {
+    label: "Partially delivered",
+    variant: "warning",
+    icon: AlertTriangle,
+  },
   failed: { label: "Failed", variant: "danger", icon: XCircle },
   dead: { label: "Dead", variant: "danger", icon: Skull },
 };

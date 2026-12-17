@@ -89,7 +89,7 @@ export interface WebhookEvent {
   object: "webhook_event";
   id: string;
   type: string;
-  status: "pending" | "delivered" | "failed" | "dead";
+  status: "pending" | "delivered" | "partially_delivered" | "failed" | "dead";
   attempts: number;
   last_error: string | null;
   payload: unknown;

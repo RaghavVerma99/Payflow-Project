@@ -89,6 +89,44 @@ interface Migration {
   apply: (sqlite: Database.Database) => void;
 }
 
+function migrateWebhookEventStatus(sqlite: Database.Database): void {
+  const table = sqlite
+    .prepare(
+      "select sql from sqlite_master where type = 'table' and name = 'webhook_events'",
+    )
+    .get() as { sql: string } | undefined;
+
+  if (!table || table.sql.includes("'partially_delivered'")) return;
+
+  sqlite.exec(`
+    CREATE TABLE webhook_events_migrated (
+      id TEXT PRIMARY KEY,
+      merchant_id TEXT NOT NULL REFERENCES merchants(id),
+      type TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','delivered','partially_delivered','failed','dead')),
+      attempts INTEGER NOT NULL DEFAULT 0,
+      next_attempt_at TEXT NOT NULL,
+      last_error TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    INSERT INTO webhook_events_migrated (
+      id, merchant_id, type, payload, status, attempts, next_attempt_at,
+      last_error, created_at, updated_at
+    )
+    SELECT
+      id, merchant_id, type, payload, status, attempts, next_attempt_at,
+      last_error, created_at, updated_at
+    FROM webhook_events;
+    DROP TABLE webhook_events;
+    ALTER TABLE webhook_events_migrated RENAME TO webhook_events;
+    CREATE INDEX IF NOT EXISTS ix_events_dispatch ON webhook_events(status, next_attempt_at, created_at);
+    CREATE INDEX IF NOT EXISTS ix_events_merchant ON webhook_events(merchant_id, created_at);
+  `);
+}
+
 const MIGRATIONS: Migration[] = [
   {
     version: 1,
@@ -130,6 +168,12 @@ const MIGRATIONS: Migration[] = [
           )
           .run();
       }
+    },
+  },
+  {
+    version: 3,
+    apply(sqlite) {
+      migrateWebhookEventStatus(sqlite);
     },
   },
 ];

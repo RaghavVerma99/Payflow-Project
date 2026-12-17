@@ -100,4 +100,81 @@ describe("migrations", () => {
       handle.close();
     }
   });
+
+  it("upgrades webhook_events to allow partially_delivered", () => {
+    const directory = mkdtempSync(join(tmpdir(), "payflow-migrations-"));
+    cleanup = () => rmSync(directory, { recursive: true, force: true });
+    const dbPath = join(directory, "payflow.db");
+    const now = new Date().toISOString();
+
+    const legacy = new Database(dbPath);
+    legacy.pragma("foreign_keys = ON");
+    legacy.exec(`
+      CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+      CREATE TABLE merchants (id TEXT PRIMARY KEY, name TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL);
+      CREATE TABLE webhook_events (
+        id TEXT PRIMARY KEY,
+        merchant_id TEXT NOT NULL REFERENCES merchants(id),
+        type TEXT NOT NULL,
+        payload TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending','delivered','failed','dead')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at TEXT NOT NULL,
+        last_error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `);
+    legacy
+      .prepare(
+        "INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?)",
+      )
+      .run(now);
+    legacy
+      .prepare(
+        "INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?)",
+      )
+      .run(now);
+    legacy
+      .prepare(
+        "INSERT INTO merchants (id, name, status, created_at) VALUES (?, ?, ?, ?)",
+      )
+      .run("mch_legacy", "Legacy Merchant", "active", now);
+    legacy
+      .prepare(
+        `INSERT INTO webhook_events (
+          id, merchant_id, type, payload, status, attempts, next_attempt_at,
+          last_error, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        "evt_legacy",
+        "mch_legacy",
+        "payment.succeeded",
+        "{}",
+        "failed",
+        1,
+        now,
+        "boom",
+        now,
+        now,
+      );
+    legacy.close();
+
+    const handle = createDb(dbPath);
+    try {
+      handle.sqlite
+        .prepare(
+          "UPDATE webhook_events SET status = 'partially_delivered' WHERE id = ?",
+        )
+        .run("evt_legacy");
+      const row = handle.sqlite
+        .prepare("SELECT status FROM webhook_events WHERE id = ?")
+        .get("evt_legacy") as { status: string };
+      expect(row.status).toBe("partially_delivered");
+    } finally {
+      handle.close();
+    }
+  });
 });

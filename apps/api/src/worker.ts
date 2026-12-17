@@ -28,6 +28,7 @@ import {
 } from "./services/webhooks";
 import {
   addSeconds,
+  backoffSeconds,
   formatMinor,
   lookupSimulation,
   newId,
@@ -917,6 +918,10 @@ async function deliverWebhook(
     }
   }
 
+  const now = nowIso();
+  const nextAttemptAt =
+    failures > 0 ? addSeconds(now, backoffSeconds(attempt)) : now;
+
   ctx.db
     .update(webhookEvents)
     .set({
@@ -927,8 +932,9 @@ async function deliverWebhook(
             ? "failed"
             : "partially_delivered",
       attempts: attempt,
+      nextAttemptAt,
       lastError,
-      updatedAt: nowIso(),
+      updatedAt: now,
     })
     .where(eq(webhookEvents.id, eventId))
     .run();
