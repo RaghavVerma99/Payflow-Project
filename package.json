@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "PayFlow — a payment processing simulator with a Fastify API and a React operations console",
+  "description": "PayFlow \u2014 a payment processing simulator with a Fastify API and a React operations console",
   "engines": {
     "node": ">=22"
   },
@@ -24,7 +24,8 @@
     "verify": "npm run typecheck && npm test && npm run build",
     "format": "prettier --write \"**/*.{ts,tsx,css,md,json}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,css,md,json}\"",
-    "clean": "rm -rf apps/api/dist apps/web/dist data"
+    "clean": "rm -rf apps/api/dist apps/web/dist data",
+    "test:failure": "tsx scripts/failure/run.ts"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

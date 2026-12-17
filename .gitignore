@@ -10,3 +10,6 @@ data/
 .DS_Store
 apps/web/dist/
 *.log
+
+# Harness evidence reports
+reports/
