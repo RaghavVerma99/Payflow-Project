@@ -26,6 +26,7 @@ import {
   emitWebhookEvent,
   recordDelivery,
 } from "./services/webhooks";
+import { recordWorkerHeartbeat } from "./services/ops";
 import {
   addSeconds,
   backoffSeconds,
@@ -665,8 +666,17 @@ export function startWorker(
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
 
+  const heartbeat = () => {
+    try {
+      recordWorkerHeartbeat(ctx.db, ctx.workerId);
+    } catch (error) {
+      ctx.logger?.error({ err: String(error) }, "worker.heartbeat_failed");
+    }
+  };
+
   const tick = () => {
     if (stopped) return;
+    heartbeat();
     void runDrain(ctx, maxJobsPerTick)
       .catch((error) => {
         ctx.logger?.error({ err: String(error) }, "worker.tick_failed");

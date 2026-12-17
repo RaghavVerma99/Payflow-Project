@@ -111,6 +111,15 @@ const RESOURCES = [
     ],
   },
   {
+    name: "operations",
+    summary: "Outbox lag, worker heartbeat, and ledger health signals.",
+    endpoints: [
+      "GET /v1/jobs",
+      "POST /v1/jobs/{id}/retry",
+      "GET /v1/ops/status",
+    ],
+  },
+  {
     name: "ledger",
     summary: "Accounts, trial balance, and posted journals.",
     endpoints: ["GET /v1/accounts", "GET /v1/ledger/journals"],

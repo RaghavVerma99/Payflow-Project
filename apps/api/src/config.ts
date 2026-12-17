@@ -15,6 +15,7 @@ export interface AppConfig {
   allowSimulatorControls: boolean;
   demoMode: boolean;
   demoResetToken: string | null;
+  metricsToken: string | null;
   idempotencyTtlHours: number;
   defaultPageSize: number;
   maxPageSize: number;
@@ -124,6 +125,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     ),
     demoMode,
     demoResetToken: process.env.PAYFLOW_DEMO_RESET_TOKEN?.trim() || null,
+    metricsToken: process.env.PAYFLOW_METRICS_TOKEN?.trim() || null,
     idempotencyTtlHours: int(
       "PAYFLOW_IDEMPOTENCY_TTL_HOURS",
       process.env.PAYFLOW_IDEMPOTENCY_TTL_HOURS,

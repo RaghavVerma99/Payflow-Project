@@ -27,6 +27,7 @@ import { demoRoutes } from "./routes/demo";
 import { healthRoutes } from "./routes/health";
 import { metaRoutes } from "./routes/meta";
 import { methodRoutes } from "./routes/methods";
+import { opsRoutes } from "./routes/ops";
 import { paymentRoutes } from "./routes/payments";
 import { platformRoutes } from "./routes/platform";
 import { readRoutes } from "./routes/read";
@@ -224,6 +225,7 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
   void app.register(treasuryRoutes);
   void app.register(webhookRoutes);
   void app.register(platformRoutes);
+  void app.register(opsRoutes);
   void app.register(readRoutes);
 
   const serveStatic = options.serveStatic ?? config.env !== "test";
@@ -244,6 +246,7 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
     const isApi =
       url.startsWith("/v1") ||
       url.startsWith("/health") ||
+      url.startsWith("/metrics") ||
       url.startsWith("/docs") ||
       url.startsWith("/openapi") ||
       url.startsWith("/_sink");

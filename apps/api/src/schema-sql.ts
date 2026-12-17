@@ -98,6 +98,13 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS ix_jobs_claim ON jobs(status, next_run_at, created_at);
 CREATE INDEX IF NOT EXISTS ix_jobs_aggregate ON jobs(aggregate_id);
 
+CREATE TABLE IF NOT EXISTS worker_heartbeats (
+  worker_id TEXT PRIMARY KEY,
+  last_seen_at TEXT NOT NULL,
+  last_poll_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS idempotency_records (
   id TEXT PRIMARY KEY,
   merchant_id TEXT NOT NULL REFERENCES merchants(id),
@@ -195,6 +202,7 @@ CREATE TABLE IF NOT EXISTS webhook_events (
 );
 CREATE INDEX IF NOT EXISTS ix_events_dispatch ON webhook_events(status, next_attempt_at, created_at);
 CREATE INDEX IF NOT EXISTS ix_events_merchant ON webhook_events(merchant_id, created_at);
+CREATE INDEX IF NOT EXISTS ix_webhook_events_outbox_lag ON webhook_events(status, created_at);
 
 CREATE TABLE IF NOT EXISTS webhook_deliveries (
   id TEXT PRIMARY KEY,

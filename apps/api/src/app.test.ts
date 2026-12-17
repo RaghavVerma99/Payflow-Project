@@ -1623,3 +1623,96 @@ describe("reports", () => {
     expect(settlement.payments).toBe(1);
   });
 });
+
+describe("ops", () => {
+  it("reports outbox lag and merchant-scoped job/ledger health", async () => {
+    const other = createMerchant(app.db, "Other Merchant", PEPPER);
+    const now = Date.now();
+    const old = new Date(now - 120_000).toISOString();
+    const newer = new Date(now - 30_000).toISOString();
+
+    app.sqlite
+      .prepare(
+        `INSERT INTO webhook_events (id, merchant_id, type, payload, status, attempts, next_attempt_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      )
+      .run("evt_pending", merchantId, "payment.created", "{}", "pending", old, old, old);
+    app.sqlite
+      .prepare(
+        `INSERT INTO webhook_events (id, merchant_id, type, payload, status, attempts, next_attempt_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+      )
+      .run("evt_failed", merchantId, "payment.failed", "{}", "failed", newer, newer, newer);
+    app.sqlite
+      .prepare(
+        `INSERT INTO webhook_events (id, merchant_id, type, payload, status, attempts, next_attempt_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 2, ?, ?, ?)`,
+      )
+      .run("evt_dead", merchantId, "payment.failed", "{}", "dead", newer, newer, newer);
+    app.sqlite
+      .prepare(
+        `INSERT INTO webhook_events (id, merchant_id, type, payload, status, attempts, next_attempt_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      )
+      .run("evt_other", other.merchantId, "payment.created", "{}", "pending", old, old, old);
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/v1/ops/status",
+      headers: auth(),
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.outbox.pending_count).toBe(1);
+    expect(body.outbox.failed_count).toBe(1);
+    expect(body.outbox.dead_count).toBe(1);
+    expect(body.outbox.oldest_pending_at).toBe(old);
+    expect(body.outbox.oldest_pending_age_seconds).toBeGreaterThanOrEqual(119);
+    expect(body.ledger.balanced).toBe(true);
+    expect(body.worker.enabled).toBe(false);
+    expect(body.reconciliation.status).toBe("not_implemented");
+  });
+
+  it("exposes guarded prometheus metrics", async () => {
+    const noToken = await app.inject({ method: "GET", url: "/metrics" });
+    expect(noToken.statusCode).toBe(404);
+
+    await app.close();
+    app = createApp({
+      dbPath: ":memory:",
+      config: {
+        env: "test",
+        workerEnabled: false,
+        allowSimulatorControls: true,
+        apiKeyPepper: PEPPER,
+        rateLimitMax: 100_000,
+        logLevel: "silent",
+        metricsToken: "metrics-secret",
+      },
+    });
+    const merchant = createMerchant(app.db, "Test Merchant", PEPPER);
+    key = merchant.rawKey;
+    merchantId = merchant.merchantId;
+
+    const unauth = await app.inject({ method: "GET", url: "/metrics" });
+    expect(unauth.statusCode).toBe(401);
+
+    const wrong = await app.inject({
+      method: "GET",
+      url: "/metrics",
+      headers: { authorization: "Bearer wrong" },
+    });
+    expect(wrong.statusCode).toBe(401);
+
+    const ok = await app.inject({
+      method: "GET",
+      url: "/metrics",
+      headers: { authorization: "Bearer metrics-secret" },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.headers["content-type"]).toContain("text/plain");
+    expect(ok.payload).toContain("payflow_outbox_pending_events");
+    expect(ok.payload).toContain("payflow_jobs_active");
+    expect(ok.payload).toContain("payflow_ledger_unbalanced_merchants 0");
+  });
+});

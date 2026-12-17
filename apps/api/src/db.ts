@@ -176,6 +176,20 @@ const MIGRATIONS: Migration[] = [
       migrateWebhookEventStatus(sqlite);
     },
   },
+  {
+    version: 4,
+    apply(sqlite) {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS worker_heartbeats (
+          worker_id TEXT PRIMARY KEY,
+          last_seen_at TEXT NOT NULL,
+          last_poll_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS ix_webhook_events_outbox_lag ON webhook_events(status, created_at);
+      `);
+    },
+  },
 ];
 
 export function createDb(dbPath: string): DbHandle {
