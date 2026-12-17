@@ -38,7 +38,7 @@ const ReconciliationMismatchSchema = z.object({
 const RunBody = z.object({
   window_from: z.string().min(1),
   window_to: z.string().min(1),
-  grace_seconds: z.coerce.number().int().min(0).max(3600).default(30),
+  grace_seconds: z.coerce.number().int().min(0).max(3600).optional(),
 });
 
 function parseSummary(value: string | null): unknown {
@@ -103,7 +103,8 @@ export const reconciliationRoutes: FastifyPluginAsyncZod = async (app) => {
           merchantId: request.merchant.id,
           windowFrom: request.body.window_from,
           windowTo: request.body.window_to,
-          graceSeconds: request.body.grace_seconds,
+          graceSeconds:
+            request.body.grace_seconds ?? app.config.reconciliationGraceSeconds,
         });
         return reply.code(201).send({
           run: serializeRun(report.run),
