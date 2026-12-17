@@ -24,6 +24,7 @@ const OpsStatusSchema = z.object({
   }),
   worker: z.object({
     enabled: z.boolean(),
+    enabled_in_process: z.boolean(),
     stale: z.boolean(),
     heartbeats: z.array(
       z.object({
@@ -56,7 +57,7 @@ export const opsRoutes: FastifyPluginAsyncZod = async (app) => {
         tags: ["Operations"],
         summary: "Operational status for outbox, jobs, worker, and ledger",
         description:
-          "Merchant-scoped outbox and job metrics plus worker heartbeat and ledger balance. Reconciliation is a planned surface and currently reports not_implemented.",
+          "Merchant-scoped outbox and job metrics plus worker heartbeat, ledger balance, and latest reconciliation summary.",
         response: {
           200: OpsStatusSchema,
           ...ERROR_RESPONSES,

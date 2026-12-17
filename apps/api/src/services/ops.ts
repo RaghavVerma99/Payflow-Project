@@ -23,7 +23,10 @@ export interface OpsStatus {
   outbox: OutboxLag;
   jobs: ReturnType<typeof merchantJobSummary>;
   worker: {
+    /** Whether this API process has the in-process worker enabled. */
     enabled: boolean;
+    /** Alias for enabled (split deployments may run a separate worker process). */
+    enabled_in_process: boolean;
     heartbeats: WorkerHeartbeat[];
     stale: boolean;
   };
@@ -135,18 +138,23 @@ export function opsStatus(
   const nowMs = options.nowMs ?? Date.now();
   const staleAfterSeconds = options.staleAfterSeconds ?? 30;
   const heartbeats = listWorkerHeartbeats(db, nowMs);
-  const stale =
-    options.workerEnabled &&
-    (heartbeats.length === 0 ||
-      heartbeats.every(
-        (heartbeat) => heartbeat.age_seconds > staleAfterSeconds,
-      ));
+  const hasHeartbeats = heartbeats.length > 0;
+  const allHeartbeatsStale =
+    hasHeartbeats &&
+    heartbeats.every((heartbeat) => heartbeat.age_seconds > staleAfterSeconds);
+  // In split deployments the API process may have worker disabled while a
+  // separate worker process is healthy. Mark stale when this process expects a
+  // worker but none has reported, or when any reported heartbeats are all old.
+  const stale = options.workerEnabled
+    ? !hasHeartbeats || allHeartbeatsStale
+    : allHeartbeatsStale;
 
   return {
     outbox: outboxLag(db, merchantId, nowMs),
     jobs: merchantJobSummary(db, merchantId),
     worker: {
       enabled: options.workerEnabled,
+      enabled_in_process: options.workerEnabled,
       heartbeats,
       stale,
     },
@@ -164,6 +172,8 @@ export interface GlobalOpsMetrics {
   jobs_dead: number;
   worker_heartbeat_age_seconds: number | null;
   ledger_unbalanced_merchants: number;
+  /** Sum of unresolved mismatches from latest reconciliation run per merchant. */
+  reconciliation_unresolved_mismatches: number;
 }
 
 export function globalOpsMetrics(db: Db, nowMs = Date.now()): GlobalOpsMetrics {
@@ -231,6 +241,39 @@ export function globalOpsMetrics(db: Db, nowMs = Date.now()): GlobalOpsMetrics {
     )
   `);
 
+  // Latest reconciliation run per merchant: sum unresolved mismatches.
+  const reconRows = db.all<{ summary: string | null; mismatch_count: number }>(
+    sql`
+      SELECT rr.summary as summary, rr.mismatch_count as mismatch_count
+      FROM reconciliation_runs rr
+      INNER JOIN (
+        SELECT merchant_id, MAX(created_at) as max_created_at
+        FROM reconciliation_runs
+        GROUP BY merchant_id
+      ) latest
+        ON latest.merchant_id = rr.merchant_id
+       AND latest.max_created_at = rr.created_at
+    `,
+  );
+  let unresolvedMismatches = 0;
+  for (const row of reconRows) {
+    if (row.summary) {
+      try {
+        const parsed = JSON.parse(row.summary) as {
+          unresolved_mismatches?: number;
+        };
+        unresolvedMismatches +=
+          typeof parsed.unresolved_mismatches === "number"
+            ? parsed.unresolved_mismatches
+            : Number(row.mismatch_count ?? 0);
+        continue;
+      } catch {
+        // fall through
+      }
+    }
+    unresolvedMismatches += Number(row.mismatch_count ?? 0);
+  }
+
   return {
     outbox_pending: pending,
     outbox_failed: failed,
@@ -242,6 +285,7 @@ export function globalOpsMetrics(db: Db, nowMs = Date.now()): GlobalOpsMetrics {
       ? secondsSince(heartbeat.last_seen_at, nowMs)
       : null,
     ledger_unbalanced_merchants: Number(unbalanced?.count ?? 0),
+    reconciliation_unresolved_mismatches: unresolvedMismatches,
   };
 }
 
@@ -271,6 +315,9 @@ export function renderPrometheusMetrics(metrics: GlobalOpsMetrics): string {
     "# HELP payflow_ledger_unbalanced_merchants Merchants with unbalanced ledgers (should be 0).",
     "# TYPE payflow_ledger_unbalanced_merchants gauge",
     `payflow_ledger_unbalanced_merchants ${metrics.ledger_unbalanced_merchants}`,
+    "# HELP payflow_reconciliation_unresolved_mismatches Unresolved mismatches from latest reconciliation run per merchant.",
+    "# TYPE payflow_reconciliation_unresolved_mismatches gauge",
+    `payflow_reconciliation_unresolved_mismatches ${metrics.reconciliation_unresolved_mismatches}`,
   ];
   return lines.join("\n") + "\n";
 }
