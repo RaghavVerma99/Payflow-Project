@@ -117,6 +117,9 @@ const RESOURCES = [
       "GET /v1/jobs",
       "POST /v1/jobs/{id}/retry",
       "GET /v1/ops/status",
+      "POST /v1/reconciliation/runs",
+      "GET /v1/reconciliation/runs",
+      "GET /v1/reconciliation/runs/{id}",
     ],
   },
   {

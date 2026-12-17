@@ -29,6 +29,7 @@ import { metaRoutes } from "./routes/meta";
 import { methodRoutes } from "./routes/methods";
 import { opsRoutes } from "./routes/ops";
 import { paymentRoutes } from "./routes/payments";
+import { reconciliationRoutes } from "./routes/reconciliation";
 import { platformRoutes } from "./routes/platform";
 import { readRoutes } from "./routes/read";
 import { refundRoutes } from "./routes/refunds";
@@ -226,6 +227,7 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
   void app.register(webhookRoutes);
   void app.register(platformRoutes);
   void app.register(opsRoutes);
+  void app.register(reconciliationRoutes);
   void app.register(readRoutes);
 
   const serveStatic = options.serveStatic ?? config.env !== "test";
