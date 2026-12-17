@@ -199,11 +199,10 @@ On PowerShell, set the variables with `$env:NAME = "value"` before each command.
 - Back up `/data/payflow.db` before changing the schema or doing a long demo.
   Render disk snapshots or a copy from the Render Shell are both suitable.
 
-## Reliability proof on Render (planned)
+## Reliability proof on Render
 
 The reliability proof is specified in
-[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md) and is not yet
-implemented. When built, it adds:
+[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md). Implemented components:
 
 - An authenticated reliability dashboard (planned console route `/ops`) showing
   outbox lag, pending/failed/dead webhook events, queue depth, worker heartbeat,
@@ -212,12 +211,13 @@ implemented. When built, it adds:
   endpoint. The metrics endpoint is deployment-level and must be guarded by
   `PAYFLOW_METRICS_TOKEN`; leave it unset to keep it unavailable.
 - A scheduled gateway-to-ledger reconciliation job
-  (`PAYFLOW_RECONCILIATION_INTERVAL_SECONDS`, default 300) plus a CLI. It is
-  report-only and never edits journals. Existing timeout reconciliation jobs are
-  unchanged.
+  (`PAYFLOW_RECONCILIATION_INTERVAL_SECONDS`, default 300, `0` disables) plus CLI
+  (`npm run reconcile -- --from <iso> --to <iso>`). `PAYFLOW_RECONCILIATION_GRACE_SECONDS`
+  controls the pending grace window. It is report-only and never edits journals.
+  Existing timeout reconciliation jobs are unchanged.
 - A runbook page in the console that mirrors [`RUNBOOK.md`](./RUNBOOK.md).
 
-Operational notes for these planned features:
+Operational notes:
 
 - Do **not** run the k6 load test against the Render demo or production service.
   The default rate limit is 600 requests/minute per IP and the shared disk is not

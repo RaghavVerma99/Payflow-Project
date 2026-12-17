@@ -74,7 +74,7 @@ Companion documents:
 | Active queue depth          | draining         | sustained growth | never drains, or dead jobs present         |
 | Worker heartbeat age        | < 10 s           | 10 s – 30 s      | > 30 s (worker likely stopped)             |
 | Trial balance               | `balanced: true` | —                | any `balanced: false`                      |
-| Reconciliation mismatches   | 0                | —                | any unexplained mismatch **(planned job)** |
+| Reconciliation mismatches   | 0                | —                | any unexplained mismatch |
 
 ---
 

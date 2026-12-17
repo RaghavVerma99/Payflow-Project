@@ -98,8 +98,9 @@ details, and walkthroughs. For incidents, see [`RUNBOOK.md`](./RUNBOOK.md). For
 the reliability roadmap, see
 [`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md).
 
-Planned commands (not yet implemented): `npm run reconcile -- --from <iso> --to <iso>`,
-`npm run test:failure`, and `npm run load:test`.
+Commands: `npm run reconcile -- --from <iso> --to <iso> [--merchant <id>]` (implemented),
+`npm run test:failure` (implemented failure harness, isolated temp DB), and `npm run load:test`
+(planned).
 
 ## Scope
 
