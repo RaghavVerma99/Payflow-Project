@@ -151,7 +151,12 @@ export function resolveDispute(
         },
       );
 
-      return { ...dispute, status: outcome, resolvedAt: now };
+      return {
+        ...dispute,
+        status: outcome,
+        note: note ?? dispute.note,
+        resolvedAt: now,
+      };
     },
     { behavior: "immediate" },
   );
