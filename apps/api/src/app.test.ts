@@ -1636,25 +1636,61 @@ describe("ops", () => {
         `INSERT INTO webhook_events (id, merchant_id, type, payload, status, attempts, next_attempt_at, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
       )
-      .run("evt_pending", merchantId, "payment.created", "{}", "pending", old, old, old);
+      .run(
+        "evt_pending",
+        merchantId,
+        "payment.created",
+        "{}",
+        "pending",
+        old,
+        old,
+        old,
+      );
     app.sqlite
       .prepare(
         `INSERT INTO webhook_events (id, merchant_id, type, payload, status, attempts, next_attempt_at, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
       )
-      .run("evt_failed", merchantId, "payment.failed", "{}", "failed", newer, newer, newer);
+      .run(
+        "evt_failed",
+        merchantId,
+        "payment.failed",
+        "{}",
+        "failed",
+        newer,
+        newer,
+        newer,
+      );
     app.sqlite
       .prepare(
         `INSERT INTO webhook_events (id, merchant_id, type, payload, status, attempts, next_attempt_at, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 2, ?, ?, ?)`,
       )
-      .run("evt_dead", merchantId, "payment.failed", "{}", "dead", newer, newer, newer);
+      .run(
+        "evt_dead",
+        merchantId,
+        "payment.failed",
+        "{}",
+        "dead",
+        newer,
+        newer,
+        newer,
+      );
     app.sqlite
       .prepare(
         `INSERT INTO webhook_events (id, merchant_id, type, payload, status, attempts, next_attempt_at, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
       )
-      .run("evt_other", other.merchantId, "payment.created", "{}", "pending", old, old, old);
+      .run(
+        "evt_other",
+        other.merchantId,
+        "payment.created",
+        "{}",
+        "pending",
+        old,
+        old,
+        old,
+      );
 
     const res = await app.inject({
       method: "GET",

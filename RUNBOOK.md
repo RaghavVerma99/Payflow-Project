@@ -68,13 +68,13 @@ Companion documents:
 
 **Golden signals and thresholds (planned dashboard/metrics):**
 
-| Signal                      | Healthy          | Warn             | Page / act now                             |
-| --------------------------- | ---------------- | ---------------- | ------------------------------------------ |
-| Outbox lag (oldest pending) | < 5 s            | 5 s – 60 s       | > 5 min, or any `dead` webhook event       |
-| Active queue depth          | draining         | sustained growth | never drains, or dead jobs present         |
-| Worker heartbeat age        | < 10 s           | 10 s – 30 s      | > 30 s (worker likely stopped)             |
-| Trial balance               | `balanced: true` | —                | any `balanced: false`                      |
-| Reconciliation mismatches   | 0                | —                | any unexplained mismatch |
+| Signal                      | Healthy          | Warn             | Page / act now                       |
+| --------------------------- | ---------------- | ---------------- | ------------------------------------ |
+| Outbox lag (oldest pending) | < 5 s            | 5 s – 60 s       | > 5 min, or any `dead` webhook event |
+| Active queue depth          | draining         | sustained growth | never drains, or dead jobs present   |
+| Worker heartbeat age        | < 10 s           | 10 s – 30 s      | > 30 s (worker likely stopped)       |
+| Trial balance               | `balanced: true` | —                | any `balanced: false`                |
+| Reconciliation mismatches   | 0                | —                | any unexplained mismatch             |
 
 ---
 

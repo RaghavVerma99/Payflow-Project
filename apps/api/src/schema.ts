@@ -252,19 +252,22 @@ export const reconciliationRuns = sqliteTable("reconciliation_runs", {
   finishedAt: text("finished_at"),
 });
 
-export const reconciliationMismatches = sqliteTable("reconciliation_mismatches", {
-  id: text("id").primaryKey(),
-  runId: text("run_id").notNull(),
-  merchantId: text("merchant_id").notNull(),
-  category: text("category").notNull(),
-  sourceType: text("source_type"),
-  sourceId: text("source_id"),
-  gatewayEventId: text("gateway_event_id"),
-  expectedMinor: integer("expected_minor"),
-  actualMinor: integer("actual_minor"),
-  details: text("details"),
-  createdAt: text("created_at").notNull(),
-});
+export const reconciliationMismatches = sqliteTable(
+  "reconciliation_mismatches",
+  {
+    id: text("id").primaryKey(),
+    runId: text("run_id").notNull(),
+    merchantId: text("merchant_id").notNull(),
+    category: text("category").notNull(),
+    sourceType: text("source_type"),
+    sourceId: text("source_id"),
+    gatewayEventId: text("gateway_event_id"),
+    expectedMinor: integer("expected_minor"),
+    actualMinor: integer("actual_minor"),
+    details: text("details"),
+    createdAt: text("created_at").notNull(),
+  },
+);
 
 export type PaymentRow = typeof payments.$inferSelect;
 export type PaymentAttemptRow = typeof paymentAttempts.$inferSelect;

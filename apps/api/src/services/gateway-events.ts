@@ -4,10 +4,7 @@ import { gatewayEvents, type GatewayEventRow } from "../schema";
 import { newId, nowIso } from "../domain";
 
 export type GatewayFactType =
-  | "payment.succeeded"
-  | "refund.succeeded"
-  | "payout.paid"
-  | "dispute.lost";
+  "payment.succeeded" | "refund.succeeded" | "payout.paid" | "dispute.lost";
 
 export interface RecordGatewayEventInput {
   gatewayEventId: string;
