@@ -605,6 +605,20 @@ export const api = {
     request<PaymentMethod>(`/v1/payment_methods/${id}/disable`, {
       method: "POST",
     }),
+  updatePaymentMethod: (
+    id: string,
+    input: {
+      label?: string;
+      last4?: string | null;
+      network?: string | null;
+      expiry_month?: number | null;
+      expiry_year?: number | null;
+    },
+  ) =>
+    request<PaymentMethod>(`/v1/payment_methods/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
   enablePaymentMethod: (id: string) =>
     request<PaymentMethod>(`/v1/payment_methods/${id}/enable`, {
       method: "POST",
