@@ -26,7 +26,7 @@ The seed creates sample merchants, activity, and a demo API key at `data/demo-ke
 - Immutable double-entry journals, balance-bounded payouts, dispute accounting
 - Tokenized payment methods; card numbers are never accepted or stored
 - Transactional webhook outbox, HMAC signatures, delivery history, retry
-- Operations console: overview, payments, refunds, ledger, treasury, methods, webhooks, API keys, reports, playground, architecture, operations, runbook
+- Operations console: overview, payments, refunds, ledger, reports, treasury, methods, webhooks, playground, API keys, guide, operations, reconciliation, runbook
 
 ### Reliability proof
 
