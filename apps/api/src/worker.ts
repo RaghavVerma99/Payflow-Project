@@ -77,6 +77,7 @@ interface JobPayload {
   refund_id?: string;
   payout_id?: string;
   event_id?: string;
+  redeliver?: boolean;
   scenario?: string;
   processor_reference?: string;
   merchant_id?: string;
@@ -176,7 +177,7 @@ async function executeJob(ctx: WorkerContext, job: JobRow): Promise<void> {
       return;
     case "deliver_webhooks":
       if (!payload.event_id) throw new Error("Missing event_id.");
-      await deliverWebhook(ctx, payload.event_id);
+      await deliverWebhook(ctx, payload.event_id, payload.redeliver === true);
       return;
     case "reconcile_gateway": {
       const merchantId =
@@ -982,6 +983,7 @@ function reconcilePayout(ctx: WorkerContext, payoutId: string): void {
 async function deliverWebhook(
   ctx: WorkerContext,
   eventId: string,
+  redeliver = false,
 ): Promise<void> {
   const event = ctx.db
     .select()
@@ -1013,17 +1015,19 @@ async function deliverWebhook(
   }
 
   const delivered = new Set(
-    ctx.db
-      .select({ endpointId: webhookDeliveries.endpointId })
-      .from(webhookDeliveries)
-      .where(
-        and(
-          eq(webhookDeliveries.eventId, eventId),
-          eq(webhookDeliveries.status, "delivered"),
-        ),
-      )
-      .all()
-      .map((row) => row.endpointId),
+    redeliver
+      ? []
+      : ctx.db
+          .select({ endpointId: webhookDeliveries.endpointId })
+          .from(webhookDeliveries)
+          .where(
+            and(
+              eq(webhookDeliveries.eventId, eventId),
+              eq(webhookDeliveries.status, "delivered"),
+            ),
+          )
+          .all()
+          .map((row) => row.endpointId),
   );
 
   const attempt = event.attempts + 1;

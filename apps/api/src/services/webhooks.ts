@@ -464,6 +464,48 @@ export function getEvent(
   return event;
 }
 
+export function redeliverEvent(
+  db: Db,
+  merchantId: string,
+  eventId: string,
+): { event: WebhookEventRow; jobId: string } {
+  return db.transaction(
+    (tx) => {
+      const t = tx as unknown as Db;
+      const event = getEvent(t, merchantId, eventId);
+      const now = nowIso();
+
+      t.update(webhookEvents)
+        .set({
+          status: "pending",
+          lastError: null,
+          nextAttemptAt: now,
+          updatedAt: now,
+        })
+        .where(eq(webhookEvents.id, event.id))
+        .run();
+
+      const jobId = enqueue(t, {
+        kind: "deliver_webhooks",
+        aggregateId: event.id,
+        payload: { event_id: event.id, redeliver: true },
+      });
+
+      return {
+        event: {
+          ...event,
+          status: "pending",
+          lastError: null,
+          nextAttemptAt: now,
+          updatedAt: now,
+        },
+        jobId,
+      };
+    },
+    { behavior: "immediate" },
+  );
+}
+
 export function signPayload(
   secret: string,
   timestamp: number,
