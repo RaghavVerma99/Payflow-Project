@@ -19,6 +19,7 @@ import { ERROR_RESPONSES } from "../schemas";
 import {
   createEndpoint,
   disableEndpoint,
+  enableEndpoint,
   getEvent,
   listDeliveries,
   listEndpoints,
@@ -110,6 +111,28 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       return serializeWebhookEndpoint(
         disableEndpoint(app.db, request.merchant.id, request.params.id),
+      );
+    },
+  );
+
+  app.post(
+    "/v1/webhook_endpoints/:id/enable",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        operationId: "enableWebhookEndpoint",
+        tags: ["Webhooks"],
+        summary: "Enable a webhook endpoint",
+        params: EndpointParams,
+        response: {
+          200: WebhookEndpointSchema,
+          ...ERROR_RESPONSES,
+        },
+      },
+    },
+    async (request) => {
+      return serializeWebhookEndpoint(
+        enableEndpoint(app.db, request.merchant.id, request.params.id),
       );
     },
   );
