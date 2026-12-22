@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   AlertTriangle,
   BookOpen,
@@ -21,6 +22,7 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
+  Select,
   Skeleton,
   Table,
   TableBody,
@@ -148,9 +150,14 @@ export function OpsPage() {
       refetchInterval: 5000,
     });
 
+  const [jobStatus, setJobStatus] = useState<string>("all");
   const jobsQuery = useQuery({
-    queryKey: ["jobs"],
-    queryFn: () => api.jobs({ limit: 25 }),
+    queryKey: ["jobs", jobStatus],
+    queryFn: () =>
+      api.jobs({
+        limit: 25,
+        status: jobStatus === "all" ? undefined : (jobStatus as any),
+      }),
     refetchInterval: 5000,
   });
 
@@ -520,9 +527,25 @@ export function OpsPage() {
               the underlying issue is fixed.
             </p>
           </div>
-          <Badge variant="secondary" className="font-normal">
-            {jobsQuery.data?.data.length ?? 0} loaded
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Select
+              value={jobStatus}
+              onChange={(e) => setJobStatus(e.target.value)}
+              aria-label="Filter jobs by status"
+              className="h-8 w-[150px] text-xs"
+            >
+              <option value="all">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="retrying">Retrying</option>
+              <option value="running">Running</option>
+              <option value="dead">Dead</option>
+              <option value="succeeded">Succeeded</option>
+              <option value="canceled">Canceled</option>
+            </Select>
+            <Badge variant="secondary" className="font-normal">
+              {jobsQuery.data?.data.length ?? 0} loaded
+            </Badge>
+          </div>
         </CardHeader>
         <CardContent>
           {jobsQuery.isLoading ? (
