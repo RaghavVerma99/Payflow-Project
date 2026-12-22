@@ -25,8 +25,10 @@
     "format": "prettier --write \"**/*.{ts,tsx,css,md,json}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,css,md,json}\"",
     "clean": "rm -rf apps/api/dist apps/web/dist data",
+    "worker": "npm run worker -w @payflow/api",
     "test:failure": "tsx scripts/failure/run.ts",
-    "load:test": "tsx scripts/load/run.ts"
+    "load:test": "tsx scripts/load/run.ts",
+    "load:smoke": "tsx scripts/load/run.ts --rate 20 --duration 5s"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

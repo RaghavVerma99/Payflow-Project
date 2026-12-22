@@ -741,7 +741,8 @@ export function startWorker(
   options: { pollMs?: number; maxJobsPerTick?: number } = {},
 ): { stop: () => void } {
   const pollMs = options.pollMs ?? ctx.config.workerPollMs;
-  const maxJobsPerTick = options.maxJobsPerTick ?? 20;
+  const maxJobsPerTick =
+    options.maxJobsPerTick ?? ctx.config.workerMaxJobsPerTick;
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
   let reconcileTimer: NodeJS.Timeout | null = null;

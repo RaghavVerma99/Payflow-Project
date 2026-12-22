@@ -10,6 +10,7 @@ export interface AppConfig {
   apiKeyPepper: string;
   workerEnabled: boolean;
   workerPollMs: number;
+  workerMaxJobsPerTick: number;
   workerLeaseSeconds: number;
   maxJobAttempts: number;
   reconciliationIntervalSeconds: number;
@@ -107,6 +108,13 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       10,
       60_000,
     ),
+    workerMaxJobsPerTick: int(
+      "PAYFLOW_WORKER_MAX_JOBS_PER_TICK",
+      process.env.PAYFLOW_WORKER_MAX_JOBS_PER_TICK,
+      20,
+      1,
+      1000,
+    ),
     workerLeaseSeconds: int(
       "PAYFLOW_WORKER_LEASE_SECONDS",
       process.env.PAYFLOW_WORKER_LEASE_SECONDS,
@@ -182,6 +190,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   const ranges: Array<[string, number, number, number]> = [
     ["PAYFLOW_PORT", config.port, 1, 65535],
     ["PAYFLOW_WORKER_POLL_MS", config.workerPollMs, 10, 60_000],
+    ["PAYFLOW_WORKER_MAX_JOBS_PER_TICK", config.workerMaxJobsPerTick, 1, 1000],
     ["PAYFLOW_WORKER_LEASE_SECONDS", config.workerLeaseSeconds, 5, 86_400],
     ["PAYFLOW_MAX_JOB_ATTEMPTS", config.maxJobAttempts, 1, 100],
     [

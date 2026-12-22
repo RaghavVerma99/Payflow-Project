@@ -3,14 +3,20 @@ import { createDb } from "./db";
 import { newId } from "./domain";
 import { startWorker } from "./worker";
 
-const config = loadConfig({ workerEnabled: true, logLevel: "info" });
+const config = loadConfig({ workerEnabled: true });
 const handle = createDb(config.dbPath);
 
+const verboseLogging = ["debug", "trace", "info"].includes(config.logLevel);
 const worker = startWorker({
   db: handle.db,
   config,
   workerId: newId("wkr"),
-  logger: console,
+  logger: {
+    info: verboseLogging
+      ? (obj, message) => console.log(obj, message)
+      : () => {},
+    error: (obj, message) => console.error(obj, message),
+  },
 });
 
 console.log(
@@ -19,6 +25,7 @@ console.log(
       service: "payflow-worker",
       database: config.dbPath,
       poll_ms: config.workerPollMs,
+      max_jobs_per_tick: config.workerMaxJobsPerTick,
       lease_seconds: config.workerLeaseSeconds,
     },
     null,
