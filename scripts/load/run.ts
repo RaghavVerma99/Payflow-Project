@@ -66,21 +66,42 @@ function spawnLogged(
     cwd: ROOT,
     env,
     stdio: ["ignore", "pipe", "pipe"],
+    // tsx spawns the actual Node process as a child. Put each service in its
+    // own process group so stop/SIGKILL cannot orphan a server or worker.
+    detached: process.platform !== "win32",
   });
   child.stdout?.on("data", (d) => process.stdout.write(`[${name}] ${d}`));
   child.stderr?.on("data", (d) => process.stderr.write(`[${name}] ${d}`));
   return child;
 }
 
+function signalChild(child: ChildProcess, signal: NodeJS.Signals) {
+  if (process.platform !== "win32" && child.pid) {
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      // Fall back to signaling the direct child if the group is gone.
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {}
+}
+
 async function stopChild(
   child: ChildProcess | null,
   signal: NodeJS.Signals = "SIGTERM",
 ) {
-  if (!child || child.exitCode !== null) return;
-  child.kill(signal);
-  await Promise.race([once(child, "exit"), delay(3000)]);
+  if (!child || !child.pid) return;
+  signalChild(child, signal);
   if (child.exitCode === null) {
-    child.kill("SIGKILL");
+    await Promise.race([once(child, "exit"), delay(3000)]);
+  }
+  // Ensure any descendants (for example the tsx-spawned Node process) are gone
+  // even if the wrapper exited first.
+  signalChild(child, "SIGKILL");
+  if (child.exitCode === null) {
     await Promise.race([once(child, "exit"), delay(3000)]);
   }
 }
