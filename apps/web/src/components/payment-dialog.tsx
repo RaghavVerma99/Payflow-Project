@@ -219,7 +219,7 @@ export function NewPaymentDialog({
                   {method.label} ·{" "}
                   {method.last4
                     ? `•••• ${method.last4}`
-                    : method.network ?? method.type}
+                    : (method.network ?? method.type)}
                 </option>
               ))}
             </Select>
