@@ -575,13 +575,20 @@ export const api = {
       })}`,
     ),
 
-  paymentMethods: (params?: { limit?: number; cursor?: string | null }) =>
+  paymentMethods: (params?: {
+    limit?: number;
+    cursor?: string | null;
+    status?: "active" | "disabled" | null;
+  }) =>
     request<Page<PaymentMethod>>(
       `/v1/payment_methods${queryString({
         limit: params?.limit,
         cursor: params?.cursor,
+        status: params?.status,
       })}`,
     ),
+  paymentMethod: (id: string) =>
+    request<PaymentMethod>(`/v1/payment_methods/${id}`),
   createPaymentMethod: (input: {
     type: PaymentMethodType;
     label: string;
