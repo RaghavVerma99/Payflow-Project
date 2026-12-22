@@ -5,6 +5,7 @@ import {
   MethodParams,
   PaymentMethodListSchema,
   PaymentMethodSchema,
+  UpdatePaymentMethodBody,
 } from "../schemas";
 import { ERROR_RESPONSES } from "../schemas";
 import {
@@ -13,6 +14,7 @@ import {
   enablePaymentMethod,
   getPaymentMethod,
   listPaymentMethods,
+  updatePaymentMethod,
 } from "../services/payment-methods";
 import { serializePaymentMethod } from "../services/serializers";
 
@@ -102,6 +104,37 @@ export const methodRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       return serializePaymentMethod(
         getPaymentMethod(app.db, request.merchant.id, request.params.id),
+      );
+    },
+  );
+
+  app.patch(
+    "/v1/payment_methods/:id",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        operationId: "updatePaymentMethod",
+        tags: ["Payment methods"],
+        summary: "Update a payment method",
+        description:
+          "Updates display metadata for a tokenized instrument. The instrument type cannot change.",
+        params: MethodParams,
+        body: UpdatePaymentMethodBody,
+        response: {
+          200: PaymentMethodSchema,
+          ...ERROR_RESPONSES,
+        },
+      },
+    },
+    async (request) => {
+      return serializePaymentMethod(
+        updatePaymentMethod(app.db, request.merchant.id, request.params.id, {
+          label: request.body.label,
+          last4: request.body.last4,
+          network: request.body.network,
+          expiryMonth: request.body.expiry_month,
+          expiryYear: request.body.expiry_year,
+        }),
       );
     },
   );
