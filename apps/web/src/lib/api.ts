@@ -674,18 +674,53 @@ export const api = {
     request<WebhookEndpoint>(`/v1/webhook_endpoints/${id}/disable`, {
       method: "POST",
     }),
-  webhookEvents: (params?: { limit?: number; cursor?: string | null }) =>
+  enableWebhookEndpoint: (id: string) =>
+    request<WebhookEndpoint>(`/v1/webhook_endpoints/${id}/enable`, {
+      method: "POST",
+    }),
+  updateWebhookEndpoint: (
+    id: string,
+    input: { url?: string; description?: string | null },
+  ) =>
+    request<WebhookEndpoint>(`/v1/webhook_endpoints/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    }),
+  rotateWebhookEndpointSecret: (id: string) =>
+    request<WebhookEndpoint & { secret: string }>(
+      `/v1/webhook_endpoints/${id}/rotate-secret`,
+      { method: "POST" },
+    ),
+  redeliverWebhookEvent: (id: string) =>
+    request<WebhookEvent>(`/v1/webhook_events/${id}/redeliver`, {
+      method: "POST",
+    }),
+  webhookEvents: (params?: {
+    limit?: number;
+    cursor?: string | null;
+    status?: WebhookEvent["status"] | null;
+  }) =>
     request<Page<WebhookEvent>>(
       `/v1/webhook_events${queryString({
         limit: params?.limit,
         cursor: params?.cursor,
+        status: params?.status,
       })}`,
     ),
-  webhookDeliveries: (params?: { limit?: number; cursor?: string | null }) =>
+  webhookDeliveries: (params?: {
+    limit?: number;
+    cursor?: string | null;
+    event_id?: string | null;
+    endpoint_id?: string | null;
+    status?: WebhookDelivery["status"] | null;
+  }) =>
     request<Page<WebhookDelivery>>(
       `/v1/webhook_deliveries${queryString({
         limit: params?.limit,
         cursor: params?.cursor,
+        event_id: params?.event_id,
+        endpoint_id: params?.endpoint_id,
+        status: params?.status,
       })}`,
     ),
 
