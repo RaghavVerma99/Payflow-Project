@@ -136,6 +136,22 @@ const EXAMPLES: Record<
       },
     },
   },
+  enablePaymentMethod: {
+    response: {
+      "200": {
+        object: "payment_method",
+        id: "pm_1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+        type: "card",
+        label: "Acme corporate card",
+        last4: "4242",
+        network: "visa",
+        expiry_month: 11,
+        expiry_year: 2030,
+        status: "active",
+        created_at: "2026-10-21T08:30:00.000Z",
+      },
+    },
+  },
   createPayout: {
     request: {
       amount_minor: 5000,
