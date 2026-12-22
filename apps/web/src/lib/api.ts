@@ -597,6 +597,10 @@ export const api = {
     request<PaymentMethod>(`/v1/payment_methods/${id}/disable`, {
       method: "POST",
     }),
+  enablePaymentMethod: (id: string) =>
+    request<PaymentMethod>(`/v1/payment_methods/${id}/enable`, {
+      method: "POST",
+    }),
 
   payouts: (params?: {
     limit?: number;
