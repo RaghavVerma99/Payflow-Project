@@ -967,9 +967,7 @@ describe("payment methods", () => {
       headers: auth(),
     });
     expect(
-      filtered
-        .json()
-        .data.some((row: { id: string }) => row.id === method.id),
+      filtered.json().data.some((row: { id: string }) => row.id === method.id),
     ).toBe(true);
 
     const payment = await createPayment({
@@ -1191,6 +1189,168 @@ describe("webhooks", () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().error.code).toBe("invalid_webhook_url");
+  });
+
+  it("updates the URL and description, then re-enables a disabled endpoint", async () => {
+    const first = await app.inject({
+      method: "POST",
+      url: "/v1/webhook_endpoints",
+      headers: auth(),
+      payload: { url: "http://127.0.0.1:9/old", description: "old" },
+    });
+    const id = first.json().id as string;
+
+    const updated = await app.inject({
+      method: "PATCH",
+      url: `/v1/webhook_endpoints/${id}`,
+      headers: auth(),
+      payload: {
+        url: "http://127.0.0.1:9/new",
+        description: "new",
+      },
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json().url).toBe("http://127.0.0.1:9/new");
+    expect(updated.json().description).toBe("new");
+
+    const descriptionOnly = await app.inject({
+      method: "PATCH",
+      url: `/v1/webhook_endpoints/${id}`,
+      headers: auth(),
+      payload: { description: null },
+    });
+    expect(descriptionOnly.statusCode).toBe(200);
+    expect(descriptionOnly.json().description).toBeNull();
+    expect(descriptionOnly.json().url).toBe("http://127.0.0.1:9/new");
+
+    const empty = await app.inject({
+      method: "PATCH",
+      url: `/v1/webhook_endpoints/${id}`,
+      headers: auth(),
+      payload: {},
+    });
+    expect(empty.statusCode).toBe(400);
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/webhook_endpoints/${id}/disable`,
+      headers: auth(),
+    });
+
+    const enabled = await app.inject({
+      method: "POST",
+      url: `/v1/webhook_endpoints/${id}/enable`,
+      headers: auth(),
+    });
+    expect(enabled.statusCode).toBe(200);
+    expect(enabled.json().status).toBe("active");
+
+    const badUrl = await app.inject({
+      method: "PATCH",
+      url: `/v1/webhook_endpoints/${id}`,
+      headers: auth(),
+      payload: { url: "ftp://example.com/hook" },
+    });
+    expect(badUrl.statusCode).toBe(400);
+  });
+
+  it("rotates a signing secret without exposing it on reads", async () => {
+    const endpoint = await app.inject({
+      method: "POST",
+      url: "/v1/webhook_endpoints",
+      headers: auth(),
+      payload: { url: "http://127.0.0.1:9/hook" },
+    });
+    const originalSecret = endpoint.json().secret as string;
+
+    const rotated = await app.inject({
+      method: "POST",
+      url: `/v1/webhook_endpoints/${endpoint.json().id}/rotate-secret`,
+      headers: auth(),
+    });
+    expect(rotated.statusCode).toBe(200);
+    expect(rotated.json().secret).toMatch(/^whsec_/);
+    expect(rotated.json().secret).not.toBe(originalSecret);
+
+    const listed = (
+      await app.inject({
+        method: "GET",
+        url: "/v1/webhook_endpoints",
+        headers: auth(),
+      })
+    ).json();
+    expect(listed.data[0].secret).toBeUndefined();
+  });
+
+  it("redelivers an event to active endpoints and filters deliveries", async () => {
+    const sink = await startSink();
+    const endpoint = await app.inject({
+      method: "POST",
+      url: "/v1/webhook_endpoints",
+      headers: auth(),
+      payload: { url: sink.url },
+    });
+    const endpointId = endpoint.json().id as string;
+
+    await createPayment({ simulator_scenario: "approve" });
+    await drain();
+
+    const events = (
+      await app.inject({
+        method: "GET",
+        url: "/v1/webhook_events?status=delivered",
+        headers: auth(),
+      })
+    ).json();
+    const event = events.data.find(
+      (row: { type: string }) => row.type === "payment.created",
+    );
+    expect(event).toBeTruthy();
+
+    const before = sink.received.length;
+    const redelivered = await app.inject({
+      method: "POST",
+      url: `/v1/webhook_events/${event.id}/redeliver`,
+      headers: auth(),
+    });
+    expect(redelivered.statusCode).toBe(202);
+    expect(redelivered.json().status).toBe("pending");
+
+    await drain();
+
+    expect(sink.received.length).toBeGreaterThan(before);
+    const after = await app.inject({
+      method: "GET",
+      url: `/v1/webhook_events/${event.id}`,
+      headers: auth(),
+    });
+    expect(after.json().status).toBe("delivered");
+
+    const filtered = (
+      await app.inject({
+        method: "GET",
+        url: `/v1/webhook_deliveries?event_id=${event.id}&endpoint_id=${endpointId}`,
+        headers: auth(),
+      })
+    ).json();
+    expect(filtered.data.length).toBeGreaterThanOrEqual(2);
+    expect(
+      filtered.data.every(
+        (row: { event_id: string; endpoint_id: string }) =>
+          row.event_id === event.id && row.endpoint_id === endpointId,
+      ),
+    ).toBe(true);
+
+    const otherEvents = (
+      await app.inject({
+        method: "GET",
+        url: "/v1/webhook_deliveries?event_id=evt_missing",
+        headers: auth(),
+      })
+    ).json();
+    expect(otherEvents.data).toHaveLength(0);
+
+    sink.close();
   });
 });
 
