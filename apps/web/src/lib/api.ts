@@ -490,6 +490,7 @@ export interface CreatePaymentInput {
   amount_minor: number;
   customer_id?: string | null;
   description?: string | null;
+  payment_method_id?: string | null;
   simulator_scenario?: Scenario;
 }
 
