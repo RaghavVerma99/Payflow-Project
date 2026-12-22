@@ -335,6 +335,21 @@ export function updateEndpoint(
   return { ...endpoint, url, description };
 }
 
+export function rotateEndpointSecret(
+  db: Db,
+  merchantId: string,
+  endpointId: string,
+): { endpoint: WebhookEndpointRow; secret: string } {
+  const endpoint = getEndpoint(db, merchantId, endpointId);
+  const secret = `whsec_${randomBytes(24).toString("base64url")}`;
+
+  db.update(webhookEndpoints)
+    .set({ secret })
+    .where(eq(webhookEndpoints.id, endpoint.id))
+    .run();
+  return { endpoint: { ...endpoint, secret }, secret };
+}
+
 export function listEndpoints(
   db: Db,
   merchantId: string,
