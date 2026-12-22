@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Ban,
+  CheckCircle2,
   KeyRound,
   Plus,
   RefreshCw,
@@ -218,6 +219,21 @@ export function WebhooksPage() {
     },
   });
 
+  const enableMutation = useMutation({
+    mutationFn: (id: string) => api.enableWebhookEndpoint(id),
+    onSuccess: async (endpoint) => {
+      toast.success("Endpoint enabled", { description: endpoint.url });
+      await queryClient.invalidateQueries({ queryKey: ["webhook-endpoints"] });
+    },
+    onError: (caught) => {
+      toast.error(
+        caught instanceof Error
+          ? caught.message
+          : "Could not enable the endpoint.",
+      );
+    },
+  });
+
   useEffect(() => {
     if (!createOpen) return;
     setUrl("");
@@ -419,7 +435,9 @@ export function WebhooksPage() {
                         variant="ghost"
                         size="sm"
                         className="opacity-70 transition-opacity hover:opacity-100"
-                        disabled={disableMutation.isPending}
+                        disabled={
+                          disableMutation.isPending || enableMutation.isPending
+                        }
                         onClick={() => void disableMutation.mutate(endpoint.id)}
                         title="Disable this endpoint"
                       >
@@ -427,9 +445,19 @@ export function WebhooksPage() {
                         <span className="hidden lg:inline">Disable</span>
                       </Button>
                     ) : (
-                      <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground/40">
-                        —
-                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="opacity-70 transition-opacity hover:opacity-100"
+                        disabled={
+                          disableMutation.isPending || enableMutation.isPending
+                        }
+                        onClick={() => void enableMutation.mutate(endpoint.id)}
+                        title="Enable this endpoint"
+                      >
+                        <CheckCircle2 className="size-3.5" />
+                        <span className="hidden lg:inline">Enable</span>
+                      </Button>
                     )}
                   </TableCell>
                 </TableRow>
