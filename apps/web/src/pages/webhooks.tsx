@@ -3,6 +3,7 @@ import {
   Ban,
   CheckCircle2,
   KeyRound,
+  Pencil,
   Plus,
   RefreshCw,
   Rss,
@@ -40,7 +41,7 @@ import {
   TableHeader,
   TableRow,
 } from "../components/ui";
-import { api, apiOrigin } from "../lib/api";
+import { api, apiOrigin, type WebhookEndpoint } from "../lib/api";
 import { cn, humanize, jsonPretty, relativeTime } from "../lib/utils";
 
 const SINK_TOKEN = "demo";
@@ -155,6 +156,11 @@ export function WebhooksPage() {
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editing, setEditing] = useState<WebhookEndpoint | null>(null);
+  const [editUrl, setEditUrl] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
   const [created, setCreated] = useState<{
     id: string;
     url: string;
@@ -233,6 +239,58 @@ export function WebhooksPage() {
       );
     },
   });
+
+  const updateMutation = useMutation({
+    mutationFn: (input: {
+      id: string;
+      url?: string;
+      description?: string | null;
+    }) =>
+      api.updateWebhookEndpoint(input.id, {
+        url: input.url,
+        description: input.description,
+      }),
+    onSuccess: async (endpoint) => {
+      toast.success("Endpoint updated", { description: endpoint.url });
+      await queryClient.invalidateQueries({ queryKey: ["webhook-endpoints"] });
+      setEditOpen(false);
+    },
+    onError: (caught) => {
+      const message =
+        caught instanceof Error
+          ? caught.message
+          : "Could not update the endpoint.";
+      setEditError(message);
+      toast.error("Update failed", { description: message });
+    },
+  });
+
+  const openEdit = (endpoint: WebhookEndpoint) => {
+    setEditing(endpoint);
+    setEditUrl(endpoint.url);
+    setEditDescription(endpoint.description ?? "");
+    setEditError(null);
+    setEditOpen(true);
+  };
+
+  const submitEdit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editing) return;
+    if (!editUrl.trim()) {
+      setEditError("An endpoint needs a URL to deliver to.");
+      return;
+    }
+    setEditError(null);
+    try {
+      await updateMutation.mutateAsync({
+        id: editing.id,
+        url: editUrl.trim(),
+        description: editDescription.trim() || null,
+      });
+    } catch {
+      return;
+    }
+  };
 
   useEffect(() => {
     if (!createOpen) return;
@@ -430,35 +488,54 @@ export function WebhooksPage() {
                     </span>
                   </TableCell>
                   <TableCell className="text-right">
-                    {endpoint.status === "active" ? (
+                    <div className="flex items-center justify-end gap-1">
                       <Button
                         variant="ghost"
                         size="sm"
                         className="opacity-70 transition-opacity hover:opacity-100"
-                        disabled={
-                          disableMutation.isPending || enableMutation.isPending
-                        }
-                        onClick={() => void disableMutation.mutate(endpoint.id)}
-                        title="Disable this endpoint"
+                        disabled={updateMutation.isPending}
+                        onClick={() => openEdit(endpoint)}
+                        title="Edit this endpoint"
                       >
-                        <Ban className="size-3.5" />
-                        <span className="hidden lg:inline">Disable</span>
+                        <Pencil className="size-3.5" />
+                        <span className="hidden lg:inline">Edit</span>
                       </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="opacity-70 transition-opacity hover:opacity-100"
-                        disabled={
-                          disableMutation.isPending || enableMutation.isPending
-                        }
-                        onClick={() => void enableMutation.mutate(endpoint.id)}
-                        title="Enable this endpoint"
-                      >
-                        <CheckCircle2 className="size-3.5" />
-                        <span className="hidden lg:inline">Enable</span>
-                      </Button>
-                    )}
+                      {endpoint.status === "active" ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="opacity-70 transition-opacity hover:opacity-100"
+                          disabled={
+                            disableMutation.isPending ||
+                            enableMutation.isPending
+                          }
+                          onClick={() =>
+                            void disableMutation.mutate(endpoint.id)
+                          }
+                          title="Disable this endpoint"
+                        >
+                          <Ban className="size-3.5" />
+                          <span className="hidden lg:inline">Disable</span>
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="opacity-70 transition-opacity hover:opacity-100"
+                          disabled={
+                            disableMutation.isPending ||
+                            enableMutation.isPending
+                          }
+                          onClick={() =>
+                            void enableMutation.mutate(endpoint.id)
+                          }
+                          title="Enable this endpoint"
+                        >
+                          <CheckCircle2 className="size-3.5" />
+                          <span className="hidden lg:inline">Enable</span>
+                        </Button>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -751,6 +828,63 @@ export function WebhooksPage() {
                   <Plus className="size-4" />
                 )}
                 Register endpoint
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit endpoint</DialogTitle>
+            <DialogDescription>
+              Update the delivery URL or description. The signing secret stays
+              the same until you rotate it.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={submitEdit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-endpoint-url">URL</Label>
+              <Input
+                id="edit-endpoint-url"
+                value={editUrl}
+                onChange={(event) => setEditUrl(event.target.value)}
+                className="font-mono text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-endpoint-description">
+                Description (optional)
+              </Label>
+              <Input
+                id="edit-endpoint-description"
+                value={editDescription}
+                onChange={(event) => setEditDescription(event.target.value)}
+                placeholder="Development sink"
+              />
+            </div>
+
+            {editError ? (
+              <div className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                {editError}
+              </div>
+            ) : null}
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditOpen(false)}
+                disabled={updateMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={updateMutation.isPending}>
+                {updateMutation.isPending ? <Spinner /> : null}
+                Save changes
               </Button>
             </DialogFooter>
           </form>
