@@ -10,6 +10,7 @@ import { ERROR_RESPONSES } from "../schemas";
 import {
   createPaymentMethod,
   disablePaymentMethod,
+  enablePaymentMethod,
   getPaymentMethod,
   listPaymentMethods,
 } from "../services/payment-methods";
@@ -125,6 +126,30 @@ export const methodRoutes: FastifyPluginAsyncZod = async (app) => {
     async (request) => {
       return serializePaymentMethod(
         disablePaymentMethod(app.db, request.merchant.id, request.params.id),
+      );
+    },
+  );
+
+  app.post(
+    "/v1/payment_methods/:id/enable",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        operationId: "enablePaymentMethod",
+        tags: ["Payment methods"],
+        summary: "Enable a payment method",
+        description:
+          "Reactivates a disabled method so it can be used for new payments. Enabling an already active method is idempotent.",
+        params: MethodParams,
+        response: {
+          200: PaymentMethodSchema,
+          ...ERROR_RESPONSES,
+        },
+      },
+    },
+    async (request) => {
+      return serializePaymentMethod(
+        enablePaymentMethod(app.db, request.merchant.id, request.params.id),
       );
     },
   );
