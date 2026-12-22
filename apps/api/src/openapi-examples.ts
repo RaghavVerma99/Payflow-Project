@@ -229,6 +229,67 @@ const EXAMPLES: Record<
       },
     },
   },
+  enableWebhookEndpoint: {
+    response: {
+      "200": {
+        object: "webhook_endpoint",
+        id: "whe_3c2b1a09f8e7d6c5b4a39281706f5e4d3c",
+        url: "https://merchant.example/hooks/payflow",
+        description: "Production order events",
+        status: "active",
+        created_at: "2026-10-21T09:30:00.000Z",
+      },
+    },
+  },
+  updateWebhookEndpoint: {
+    request: {
+      url: "https://merchant.example/hooks/payflow-v2",
+      description: "Primary order events",
+    },
+    response: {
+      "200": {
+        object: "webhook_endpoint",
+        id: "whe_3c2b1a09f8e7d6c5b4a39281706f5e4d3c",
+        url: "https://merchant.example/hooks/payflow-v2",
+        description: "Primary order events",
+        status: "active",
+        created_at: "2026-10-21T09:30:00.000Z",
+      },
+    },
+  },
+  rotateWebhookEndpointSecret: {
+    response: {
+      "200": {
+        object: "webhook_endpoint",
+        id: "whe_3c2b1a09f8e7d6c5b4a39281706f5e4d3c",
+        url: "https://merchant.example/hooks/payflow-v2",
+        description: "Primary order events",
+        status: "active",
+        created_at: "2026-10-21T09:30:00.000Z",
+        secret: "whsec_2oP0cR3wY9tL5nA7qM1eU4xZ6vI8kG2bC0dF6h",
+      },
+    },
+  },
+  redeliverWebhookEvent: {
+    response: {
+      "202": {
+        object: "webhook_event",
+        id: "evt_5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c",
+        type: "payment.succeeded",
+        status: "pending",
+        attempts: 1,
+        last_error: null,
+        payload: {
+          id: "evt_5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c",
+          type: "payment.succeeded",
+          created_at: "2026-10-21T09:00:01.482Z",
+          data: { id: "pay_2f8c1a…", amount_minor: 24900, status: "succeeded" },
+        },
+        created_at: "2026-10-21T09:00:01.482Z",
+        updated_at: "2026-10-21T09:05:00.000Z",
+      },
+    },
+  },
   createApiKey: {
     request: { name: "Reporting integration" },
     response: {
