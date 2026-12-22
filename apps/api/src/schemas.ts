@@ -479,6 +479,24 @@ export const CreatePaymentMethodBody = z.object({
   expiry_year: z.number().int().min(2000).max(2100).nullish(),
 });
 
+export const UpdatePaymentMethodBody = z
+  .object({
+    label: z.string().min(1).max(80).optional(),
+    last4: z.string().max(4).nullish(),
+    network: z.string().max(40).nullish(),
+    expiry_month: z.number().int().min(1).max(12).nullish(),
+    expiry_year: z.number().int().min(2000).max(2100).nullish(),
+  })
+  .refine(
+    (value) =>
+      value.label !== undefined ||
+      value.last4 !== undefined ||
+      value.network !== undefined ||
+      value.expiry_month !== undefined ||
+      value.expiry_year !== undefined,
+    { message: "Provide at least one field to update." },
+  );
+
 export const CreatePayoutBody = z.object({
   amount_minor: z
     .number()
