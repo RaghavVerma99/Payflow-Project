@@ -9,6 +9,7 @@ import {
   EndpointParams,
   ListPaymentsQuery,
   ListWebhookEventQuery,
+  UpdateWebhookEndpointBody,
   WebhookDeliveryListSchema,
   WebhookEndpointListSchema,
   WebhookEndpointSchema,
@@ -24,6 +25,7 @@ import {
   listDeliveries,
   listEndpoints,
   listEvents,
+  updateEndpoint,
 } from "../services/webhooks";
 import {
   serializeWebhookDelivery,
@@ -90,6 +92,36 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
           serializeWebhookEndpoint,
         ),
       };
+    },
+  );
+
+  app.patch(
+    "/v1/webhook_endpoints/:id",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        operationId: "updateWebhookEndpoint",
+        tags: ["Webhooks"],
+        summary: "Update a webhook endpoint",
+        description:
+          "Updates the delivery URL and/or description. The signing secret is unchanged.",
+        params: EndpointParams,
+        body: UpdateWebhookEndpointBody,
+        response: {
+          200: WebhookEndpointSchema,
+          ...ERROR_RESPONSES,
+        },
+      },
+    },
+    async (request) => {
+      return serializeWebhookEndpoint(
+        updateEndpoint(app.db, request.merchant.id, request.params.id, {
+          url: request.body.url,
+          description: request.body.description,
+          allowPrivateHosts:
+            app.config.demoMode || app.config.env !== "production",
+        }),
+      );
     },
   );
 
