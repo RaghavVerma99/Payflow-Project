@@ -298,6 +298,37 @@ export interface JobsResponse {
   };
 }
 
+export interface ReconciliationMismatch {
+  id: string;
+  run_id: string;
+  merchant_id: string;
+  category: string;
+  source_type: string | null;
+  source_id: string | null;
+  gateway_event_id: string | null;
+  expected_minor: number | null;
+  actual_minor: number | null;
+  details: string | null;
+  created_at: string;
+}
+
+export interface ReconciliationRun {
+  id: string;
+  merchant_id: string;
+  window_from: string;
+  window_to: string;
+  status: string;
+  checked_count: number;
+  mismatch_count: number;
+  summary: unknown;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface ReconciliationRunDetail extends ReconciliationRun {
+  mismatches: ReconciliationMismatch[];
+}
+
 export interface OpsStatus {
   outbox: {
     pending_count: number;
@@ -745,6 +776,24 @@ export const api = {
   retryJob: (id: string) =>
     request<Job>(`/v1/jobs/${id}/retry`, { method: "POST" }),
   opsStatus: () => request<OpsStatus>("/v1/ops/status"),
+  reconciliationRuns: (params?: { limit?: number; cursor?: string | null }) =>
+    request<Page<ReconciliationRun>>(
+      `/v1/reconciliation/runs${queryString({
+        limit: params?.limit,
+        cursor: params?.cursor,
+      })}`,
+    ),
+  reconciliationRun: (id: string) =>
+    request<ReconciliationRunDetail>(`/v1/reconciliation/runs/${id}`),
+  createReconciliationRun: (input: {
+    window_from: string;
+    window_to: string;
+    grace_seconds?: number;
+  }) =>
+    request<ReconciliationRunDetail>("/v1/reconciliation/runs", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   apiKeys: () => request<{ data: ApiKey[] }>("/v1/api_keys"),
   createApiKey: (name?: string | null) =>
