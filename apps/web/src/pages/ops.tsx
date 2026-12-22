@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   BookOpen,
@@ -7,6 +7,7 @@ import {
   ExternalLink,
   HeartPulse,
   RefreshCw,
+  RotateCcw,
   Scale,
   Webhook,
 } from "lucide-react";
@@ -21,9 +22,17 @@ import {
   CardHeader,
   CardTitle,
   Skeleton,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "../components/ui";
 import { api, type OpsStatus } from "../lib/api";
 import { formatNumber, relativeTime } from "../lib/utils";
+import { IdText } from "../components/status";
+import { toast } from "sonner";
 
 function MetricCard({
   title,
@@ -131,12 +140,35 @@ function reconciliationTone(
 }
 
 export function OpsPage() {
+  const queryClient = useQueryClient();
   const { data, isLoading, error, dataUpdatedAt, isFetching, refetch } =
     useQuery({
       queryKey: ["ops-status"],
       queryFn: () => api.opsStatus(),
       refetchInterval: 5000,
     });
+
+  const jobsQuery = useQuery({
+    queryKey: ["jobs"],
+    queryFn: () => api.jobs({ limit: 25 }),
+    refetchInterval: 5000,
+  });
+
+  const retryMutation = useMutation({
+    mutationFn: (id: string) => api.retryJob(id),
+    onSuccess: async (job) => {
+      toast.success("Job requeued", { description: job.kind });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["jobs"] }),
+        queryClient.invalidateQueries({ queryKey: ["ops-status"] }),
+      ]);
+    },
+    onError: (caught) => {
+      toast.error(
+        caught instanceof Error ? caught.message : "Could not retry the job.",
+      );
+    },
+  });
 
   const worker = data ? workerDetail(data) : null;
   const outboxTone = data
@@ -478,6 +510,95 @@ export function OpsPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="flex-row items-start justify-between space-y-0">
+          <div>
+            <CardTitle className="text-[15px]">Recent jobs</CardTitle>
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              Inspect the merchant queue. Dead-letter jobs can be retried after
+              the underlying issue is fixed.
+            </p>
+          </div>
+          <Badge variant="secondary" className="font-normal">
+            {jobsQuery.data?.data.length ?? 0} loaded
+          </Badge>
+        </CardHeader>
+        <CardContent>
+          {jobsQuery.isLoading ? (
+            <Skeleton className="h-24 w-full" />
+          ) : jobsQuery.data?.data.length ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Job</TableHead>
+                  <TableHead>Aggregate</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Attempts</TableHead>
+                  <TableHead>Error</TableHead>
+                  <TableHead className="w-8" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {jobsQuery.data.data.map((job) => (
+                  <TableRow key={job.id}>
+                    <TableCell>
+                      <p className="text-[12px] font-medium">{job.kind}</p>
+                      <IdText id={job.id} />
+                    </TableCell>
+                    <TableCell>
+                      {job.aggregate_id ? (
+                        <IdText id={job.aggregate_id} />
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          job.status === "dead"
+                            ? "danger"
+                            : job.status === "succeeded"
+                              ? "success"
+                              : job.status === "running"
+                                ? "warning"
+                                : "secondary"
+                        }
+                      >
+                        {job.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-[11px]">
+                      {job.attempts}/{job.max_attempts}
+                    </TableCell>
+                    <TableCell className="max-w-[260px] truncate font-mono text-[10px] text-muted-foreground">
+                      {job.last_error ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {job.status === "dead" ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={retryMutation.isPending}
+                          onClick={() => void retryMutation.mutate(job.id)}
+                          title="Retry this dead-letter job"
+                        >
+                          <RotateCcw className="size-3.5" />
+                          <span className="hidden lg:inline">Retry</span>
+                        </Button>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="text-[12px] text-muted-foreground">
+              No jobs recorded for this merchant yet.
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
