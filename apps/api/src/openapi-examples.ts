@@ -136,6 +136,27 @@ const EXAMPLES: Record<
       },
     },
   },
+  updatePaymentMethod: {
+    request: {
+      label: "Acme corporate card",
+      network: "mastercard",
+      expiry_year: 2031,
+    },
+    response: {
+      "200": {
+        object: "payment_method",
+        id: "pm_1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+        type: "card",
+        label: "Acme corporate card",
+        last4: "4242",
+        network: "mastercard",
+        expiry_month: 11,
+        expiry_year: 2031,
+        status: "active",
+        created_at: "2026-10-21T08:30:00.000Z",
+      },
+    },
+  },
   enablePaymentMethod: {
     response: {
       "200": {
