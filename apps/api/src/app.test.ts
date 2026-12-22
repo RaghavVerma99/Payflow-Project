@@ -995,6 +995,48 @@ describe("payment methods", () => {
     expect(payment.statusCode).toBe(202);
     expect(payment.json().payment_method_id).toBe(method.id);
   });
+
+  it("updates payment method display metadata", async () => {
+    const method = (
+      await app.inject({
+        method: "POST",
+        url: "/v1/payment_methods",
+        headers: auth(),
+        payload: {
+          type: "card",
+          label: "Old label",
+          last4: "4242",
+          network: "visa",
+          expiry_month: 1,
+          expiry_year: 2030,
+        },
+      })
+    ).json();
+
+    const updated = await app.inject({
+      method: "PATCH",
+      url: `/v1/payment_methods/${method.id}`,
+      headers: auth(),
+      payload: { label: "New label", network: "mastercard", expiry_year: 2031 },
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json()).toMatchObject({
+      id: method.id,
+      label: "New label",
+      last4: "4242",
+      network: "mastercard",
+      expiry_month: 1,
+      expiry_year: 2031,
+    });
+
+    const empty = await app.inject({
+      method: "PATCH",
+      url: `/v1/payment_methods/${method.id}`,
+      headers: auth(),
+      payload: {},
+    });
+    expect(empty.statusCode).toBe(400);
+  });
 });
 
 describe("webhooks", () => {
