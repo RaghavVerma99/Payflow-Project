@@ -116,6 +116,19 @@ export function disablePaymentMethod(
   return { ...method, status: "disabled" };
 }
 
+export function enablePaymentMethod(
+  db: Db,
+  merchantId: string,
+  methodId: string,
+): PaymentMethodRow {
+  const method = getPaymentMethod(db, merchantId, methodId);
+  db.update(paymentMethods)
+    .set({ status: "active" })
+    .where(eq(paymentMethods.id, method.id))
+    .run();
+  return { ...method, status: "active" };
+}
+
 export function listPaymentMethods(
   db: Db,
   merchantId: string,
