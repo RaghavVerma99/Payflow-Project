@@ -170,6 +170,7 @@ export function WebhooksPage() {
   const [editError, setEditError] = useState<string | null>(null);
   const [eventStatus, setEventStatus] = useState<string>("all");
   const [deliveryEventId, setDeliveryEventId] = useState<string | null>(null);
+  const [deliveryStatus, setDeliveryStatus] = useState<string>("all");
   const [created, setCreated] = useState<{
     id: string;
     url: string;
@@ -195,9 +196,16 @@ export function WebhooksPage() {
   });
 
   const deliveriesQuery = useQuery({
-    queryKey: ["webhook-deliveries", deliveryEventId],
+    queryKey: ["webhook-deliveries", deliveryEventId, deliveryStatus],
     queryFn: () =>
-      api.webhookDeliveries({ limit: 25, event_id: deliveryEventId }),
+      api.webhookDeliveries({
+        limit: 25,
+        event_id: deliveryEventId,
+        status:
+          deliveryStatus === "all"
+            ? null
+            : (deliveryStatus as "delivered" | "failed"),
+      }),
     refetchInterval: 5000,
   });
 
@@ -783,6 +791,16 @@ export function WebhooksPage() {
                 Clear event filter
               </Button>
             ) : null}
+            <Select
+              value={deliveryStatus}
+              onChange={(event) => setDeliveryStatus(event.target.value)}
+              aria-label="Filter deliveries by status"
+              className="h-8 w-[140px] text-xs"
+            >
+              <option value="all">All outcomes</option>
+              <option value="delivered">Delivered</option>
+              <option value="failed">Failed</option>
+            </Select>
             <Badge variant="outline">{deliveries.length} loaded</Badge>
           </div>
         </CardHeader>
