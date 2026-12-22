@@ -71,6 +71,7 @@ const RESOURCES = [
       "POST /v1/payment_methods",
       "GET /v1/payment_methods",
       "GET /v1/payment_methods/{id}",
+      "PATCH /v1/payment_methods/{id}",
       "POST /v1/payment_methods/{id}/disable",
       "POST /v1/payment_methods/{id}/enable",
     ],
