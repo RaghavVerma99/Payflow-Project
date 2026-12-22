@@ -25,6 +25,7 @@ import {
   listDeliveries,
   listEndpoints,
   listEvents,
+  rotateEndpointSecret,
   updateEndpoint,
 } from "../services/webhooks";
 import {
@@ -166,6 +167,33 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
       return serializeWebhookEndpoint(
         enableEndpoint(app.db, request.merchant.id, request.params.id),
       );
+    },
+  );
+
+  app.post(
+    "/v1/webhook_endpoints/:id/rotate-secret",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        operationId: "rotateWebhookEndpointSecret",
+        tags: ["Webhooks"],
+        summary: "Rotate a webhook signing secret",
+        description:
+          "Generates a new signing secret and returns it once. Subsequent deliveries use the new secret.",
+        params: EndpointParams,
+        response: {
+          200: WebhookEndpointSchema.extend({ secret: z.string() }),
+          ...ERROR_RESPONSES,
+        },
+      },
+    },
+    async (request) => {
+      const { endpoint, secret } = rotateEndpointSecret(
+        app.db,
+        request.merchant.id,
+        request.params.id,
+      );
+      return { ...serializeWebhookEndpoint(endpoint), secret };
     },
   );
 
