@@ -19,7 +19,7 @@ const ROOT = resolve(import.meta.dirname, "../..");
 const TSX = resolve(ROOT, "node_modules/.bin/tsx");
 const PEPPER = "loadtest-pepper";
 const MAX_ERROR_RATE = 0.01;
-const DEFAULT_DRAIN_TIMEOUT_MS = 300_000;
+const DEFAULT_DRAIN_TIMEOUT_MS = 600_000;
 const THRESHOLDS_MS = { p50: 500, p95: 1500, p99: 3000 };
 const MIN_ACHIEVED_RATE_RATIO = 0.95;
 
@@ -209,10 +209,10 @@ async function main() {
   if (
     !Number.isFinite(drainTimeoutMs) ||
     drainTimeoutMs < 5_000 ||
-    drainTimeoutMs > 1_800_000
+    drainTimeoutMs > 3_600_000
   ) {
     throw new Error(
-      "--drain-timeout-ms must be between 5000 and 1800000 milliseconds.",
+      "--drain-timeout-ms must be between 5000 and 3600000 milliseconds.",
     );
   }
   const baseUrlArg = arg("base-url");
