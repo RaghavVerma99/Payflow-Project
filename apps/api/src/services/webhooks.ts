@@ -310,6 +310,31 @@ export function enableEndpoint(
   return { ...endpoint, status: "active" };
 }
 
+export function updateEndpoint(
+  db: Db,
+  merchantId: string,
+  endpointId: string,
+  input: {
+    url?: string;
+    description?: string | null;
+    allowPrivateHosts?: boolean;
+  },
+): WebhookEndpointRow {
+  const endpoint = getEndpoint(db, merchantId, endpointId);
+  const url =
+    input.url !== undefined
+      ? normalizeWebhookUrl(input.url, input.allowPrivateHosts)
+      : endpoint.url;
+  const description =
+    input.description !== undefined ? input.description : endpoint.description;
+
+  db.update(webhookEndpoints)
+    .set({ url, description })
+    .where(eq(webhookEndpoints.id, endpoint.id))
+    .run();
+  return { ...endpoint, url, description };
+}
+
 export function listEndpoints(
   db: Db,
   merchantId: string,
