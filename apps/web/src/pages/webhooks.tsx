@@ -286,6 +286,24 @@ export function WebhooksPage() {
     },
   });
 
+  const redeliverMutation = useMutation({
+    mutationFn: (id: string) => api.redeliverWebhookEvent(id),
+    onSuccess: async (event) => {
+      toast.success("Event queued for redelivery", {
+        description: humanize(event.type),
+      });
+      await queryClient.invalidateQueries({ queryKey: ["webhook-events"] });
+      await queryClient.invalidateQueries({ queryKey: ["webhook-deliveries"] });
+    },
+    onError: (caught) => {
+      toast.error(
+        caught instanceof Error
+          ? caught.message
+          : "Could not queue the event for redelivery.",
+      );
+    },
+  });
+
   const openEdit = (endpoint: WebhookEndpoint) => {
     setEditing(endpoint);
     setEditUrl(endpoint.url);
@@ -640,6 +658,7 @@ export function WebhooksPage() {
                 <TableHead className="hidden text-right sm:table-cell">
                   Created
                 </TableHead>
+                <TableHead className="w-8" />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -680,6 +699,19 @@ export function WebhooksPage() {
                     <span className="font-mono text-[9px] uppercase tracking-[0.08em] text-muted-foreground/70">
                       {relativeTime(event.created_at)}
                     </span>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="opacity-70 transition-opacity hover:opacity-100"
+                      disabled={redeliverMutation.isPending}
+                      onClick={() => void redeliverMutation.mutate(event.id)}
+                      title="Redeliver this event to active endpoints"
+                    >
+                      <Send className="size-3.5" />
+                      <span className="hidden xl:inline">Redeliver</span>
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
