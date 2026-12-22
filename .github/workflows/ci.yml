@@ -35,5 +35,8 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Failure harness
+        run: npm run test:failure
+
       - name: Build
         run: npm run build
