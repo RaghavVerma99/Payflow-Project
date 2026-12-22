@@ -920,6 +920,64 @@ describe("payment methods", () => {
       headers: auth(other.rawKey),
     });
     expect(hidden.statusCode).toBe(404);
+
+    const hiddenEnable = await app.inject({
+      method: "POST",
+      url: `/v1/payment_methods/${method.id}/enable`,
+      headers: auth(other.rawKey),
+    });
+    expect(hiddenEnable.statusCode).toBe(404);
+  });
+
+  it("re-enables a disabled method and allows new payments again", async () => {
+    const method = (
+      await app.inject({
+        method: "POST",
+        url: "/v1/payment_methods",
+        headers: auth(),
+        payload: { type: "upi", label: "Primary UPI" },
+      })
+    ).json();
+
+    await app.inject({
+      method: "POST",
+      url: `/v1/payment_methods/${method.id}/disable`,
+      headers: auth(),
+    });
+
+    const enabled = await app.inject({
+      method: "POST",
+      url: `/v1/payment_methods/${method.id}/enable`,
+      headers: auth(),
+    });
+    expect(enabled.statusCode).toBe(200);
+    expect(enabled.json().status).toBe("active");
+
+    const enabledAgain = await app.inject({
+      method: "POST",
+      url: `/v1/payment_methods/${method.id}/enable`,
+      headers: auth(),
+    });
+    expect(enabledAgain.statusCode).toBe(200);
+    expect(enabledAgain.json().status).toBe("active");
+
+    const filtered = await app.inject({
+      method: "GET",
+      url: "/v1/payment_methods?status=active",
+      headers: auth(),
+    });
+    expect(
+      filtered
+        .json()
+        .data.some((row: { id: string }) => row.id === method.id),
+    ).toBe(true);
+
+    const payment = await createPayment({
+      payment_method_id: method.id,
+      simulator_scenario: "approve",
+    });
+    expect(payment.statusCode).toBe(202);
+    expect(payment.json().payment_method_id).toBe(method.id);
   });
 
   it("attaches an active method to a payment", async () => {
