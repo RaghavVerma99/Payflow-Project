@@ -241,18 +241,20 @@ export function globalOpsMetrics(db: Db, nowMs = Date.now()): GlobalOpsMetrics {
     )
   `);
 
-  // Latest reconciliation run per merchant: sum unresolved mismatches.
+  // Latest reconciliation run per merchant (tie-break by id): sum unresolved
+  // mismatches. A correlated lookup avoids double-counting when two runs share
+  // the same millisecond timestamp.
   const reconRows = db.all<{ summary: string | null; mismatch_count: number }>(
     sql`
       SELECT rr.summary as summary, rr.mismatch_count as mismatch_count
       FROM reconciliation_runs rr
-      INNER JOIN (
-        SELECT merchant_id, MAX(created_at) as max_created_at
-        FROM reconciliation_runs
-        GROUP BY merchant_id
-      ) latest
-        ON latest.merchant_id = rr.merchant_id
-       AND latest.max_created_at = rr.created_at
+      WHERE rr.id = (
+        SELECT latest.id
+        FROM reconciliation_runs latest
+        WHERE latest.merchant_id = rr.merchant_id
+        ORDER BY latest.created_at DESC, latest.id DESC
+        LIMIT 1
+      )
     `,
   );
   let unresolvedMismatches = 0;

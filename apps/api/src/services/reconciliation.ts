@@ -405,7 +405,9 @@ export function latestReconciliationSummary(db: Db, merchantId: string) {
     .select()
     .from(reconciliationRuns)
     .where(eq(reconciliationRuns.merchantId, merchantId))
-    .orderBy(sql`${reconciliationRuns.createdAt} desc`)
+    .orderBy(
+      sql`${reconciliationRuns.createdAt} desc, ${reconciliationRuns.id} desc`,
+    )
     .limit(1)
     .get();
   if (!run) {
