@@ -169,6 +169,7 @@ export function WebhooksPage() {
   const [editDescription, setEditDescription] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
   const [eventStatus, setEventStatus] = useState<string>("all");
+  const [deliveryEventId, setDeliveryEventId] = useState<string | null>(null);
   const [created, setCreated] = useState<{
     id: string;
     url: string;
@@ -194,8 +195,9 @@ export function WebhooksPage() {
   });
 
   const deliveriesQuery = useQuery({
-    queryKey: ["webhook-deliveries"],
-    queryFn: () => api.webhookDeliveries({ limit: 25 }),
+    queryKey: ["webhook-deliveries", deliveryEventId],
+    queryFn: () =>
+      api.webhookDeliveries({ limit: 25, event_id: deliveryEventId }),
     refetchInterval: 5000,
   });
 
@@ -730,17 +732,29 @@ export function WebhooksPage() {
                     </span>
                   </TableCell>
                   <TableCell className="text-right">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="opacity-70 transition-opacity hover:opacity-100"
-                      disabled={redeliverMutation.isPending}
-                      onClick={() => void redeliverMutation.mutate(event.id)}
-                      title="Redeliver this event to active endpoints"
-                    >
-                      <Send className="size-3.5" />
-                      <span className="hidden xl:inline">Redeliver</span>
-                    </Button>
+                    <div className="flex items-center justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="opacity-70 transition-opacity hover:opacity-100"
+                        onClick={() => setDeliveryEventId(event.id)}
+                        title="Show deliveries for this event"
+                      >
+                        <Rss className="size-3.5" />
+                        <span className="hidden xl:inline">Deliveries</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="opacity-70 transition-opacity hover:opacity-100"
+                        disabled={redeliverMutation.isPending}
+                        onClick={() => void redeliverMutation.mutate(event.id)}
+                        title="Redeliver this event to active endpoints"
+                      >
+                        <Send className="size-3.5" />
+                        <span className="hidden xl:inline">Redeliver</span>
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -758,7 +772,19 @@ export function WebhooksPage() {
               One row per attempt, with the answer the endpoint gave back.
             </p>
           </div>
-          <Badge variant="outline">{deliveries.length} loaded</Badge>
+          <div className="flex items-center gap-2">
+            {deliveryEventId ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDeliveryEventId(null)}
+              >
+                <X className="size-3.5" />
+                Clear event filter
+              </Button>
+            ) : null}
+            <Badge variant="outline">{deliveries.length} loaded</Badge>
+          </div>
         </CardHeader>
 
         {deliveriesQuery.isLoading ? (
