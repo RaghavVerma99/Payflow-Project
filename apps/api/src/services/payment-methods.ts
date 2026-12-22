@@ -129,6 +129,55 @@ export function enablePaymentMethod(
   return { ...method, status: "active" };
 }
 
+export interface UpdatePaymentMethodInput {
+  label?: string;
+  last4?: string | null;
+  network?: string | null;
+  expiryMonth?: number | null;
+  expiryYear?: number | null;
+}
+
+export function updatePaymentMethod(
+  db: Db,
+  merchantId: string,
+  methodId: string,
+  input: UpdatePaymentMethodInput,
+): PaymentMethodRow {
+  const method = getPaymentMethod(db, merchantId, methodId);
+  const next: CreatePaymentMethodInput = {
+    merchantId,
+    type: method.type as PaymentMethodType,
+    label: input.label ?? method.label,
+    last4: input.last4 !== undefined ? input.last4 : method.last4,
+    network: input.network !== undefined ? input.network : method.network,
+    expiryMonth:
+      input.expiryMonth !== undefined ? input.expiryMonth : method.expiryMonth,
+    expiryYear:
+      input.expiryYear !== undefined ? input.expiryYear : method.expiryYear,
+  };
+  assertInstrument(next);
+
+  db.update(paymentMethods)
+    .set({
+      label: next.label,
+      last4: next.last4 ?? null,
+      network: next.network ?? null,
+      expiryMonth: next.expiryMonth ?? null,
+      expiryYear: next.expiryYear ?? null,
+    })
+    .where(eq(paymentMethods.id, method.id))
+    .run();
+
+  return {
+    ...method,
+    label: next.label,
+    last4: next.last4 ?? null,
+    network: next.network ?? null,
+    expiryMonth: next.expiryMonth ?? null,
+    expiryYear: next.expiryYear ?? null,
+  };
+}
+
 export function listPaymentMethods(
   db: Db,
   merchantId: string,
