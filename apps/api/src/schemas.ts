@@ -549,7 +549,9 @@ export const ListWebhookEventQuery = (defaultLimit: number, maxLimit: number) =>
   z.object({
     limit: z.coerce.number().int().min(1).max(maxLimit).default(defaultLimit),
     cursor: z.string().optional(),
-    status: z.enum(["pending", "delivered", "failed", "dead"]).optional(),
+    status: z
+      .enum(["pending", "delivered", "partially_delivered", "failed", "dead"])
+      .optional(),
   });
 
 export const ListRefundsQuery = (defaultLimit: number, maxLimit: number) =>
