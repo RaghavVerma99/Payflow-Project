@@ -506,6 +506,16 @@ export const CreateWebhookEndpointBody = z.object({
   description: z.string().max(200).nullish(),
 });
 
+export const UpdateWebhookEndpointBody = z
+  .object({
+    url: z.string().min(1).max(500).optional(),
+    description: z.string().max(200).nullish(),
+  })
+  .refine(
+    (value) => value.url !== undefined || value.description !== undefined,
+    { message: "Provide at least one of url or description." },
+  );
+
 export const CreateApiKeyBody = z.object({
   name: z.string().min(1).max(80).nullish(),
 });
