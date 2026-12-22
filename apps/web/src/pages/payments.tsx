@@ -31,9 +31,12 @@ import { cn, formatCurrency, relativeTime } from "../lib/utils";
 
 const FILTERS = [
   { value: "all", label: "All" },
-  { value: "succeeded", label: "Succeeded" },
+  { value: "created", label: "Created" },
   { value: "processing", label: "Processing" },
+  { value: "succeeded", label: "Succeeded" },
   { value: "failed", label: "Failed" },
+  { value: "unknown", label: "Unknown" },
+  { value: "canceled", label: "Canceled" },
   { value: "refunded", label: "Refunded" },
   { value: "partially_refunded", label: "Partial" },
 ];
