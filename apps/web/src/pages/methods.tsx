@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, CreditCard, Plus, RefreshCw, Wallet } from "lucide-react";
+import {
+  Ban,
+  CheckCircle2,
+  CreditCard,
+  Plus,
+  RefreshCw,
+  Wallet,
+} from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "../components/layout";
@@ -136,6 +143,21 @@ export function MethodsPage() {
         caught instanceof Error
           ? caught.message
           : "Could not disable the instrument.",
+      );
+    },
+  });
+
+  const enableMutation = useMutation({
+    mutationFn: (id: string) => api.enablePaymentMethod(id),
+    onSuccess: async (method) => {
+      toast.success("Instrument enabled", { description: method.label });
+      await queryClient.invalidateQueries({ queryKey: ["methods"] });
+    },
+    onError: (caught) => {
+      toast.error(
+        caught instanceof Error
+          ? caught.message
+          : "Could not enable the instrument.",
       );
     },
   });
@@ -353,7 +375,10 @@ export function MethodsPage() {
                         variant="ghost"
                         size="sm"
                         className="opacity-70 transition-opacity hover:opacity-100"
-                        disabled={disableMutation.isPending}
+                        disabled={
+                          disableMutation.isPending ||
+                          enableMutation.isPending
+                        }
                         onClick={() => void disableMutation.mutate(method.id)}
                         title="Disable this instrument"
                       >
@@ -361,9 +386,20 @@ export function MethodsPage() {
                         <span className="hidden lg:inline">Disable</span>
                       </Button>
                     ) : (
-                      <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground/40">
-                        —
-                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="opacity-70 transition-opacity hover:opacity-100"
+                        disabled={
+                          disableMutation.isPending ||
+                          enableMutation.isPending
+                        }
+                        onClick={() => void enableMutation.mutate(method.id)}
+                        title="Enable this instrument"
+                      >
+                        <CheckCircle2 className="size-3.5" />
+                        <span className="hidden lg:inline">Enable</span>
+                      </Button>
                     )}
                   </TableCell>
                 </TableRow>
@@ -376,7 +412,8 @@ export function MethodsPage() {
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 bg-background/20 px-4 py-3 text-[10px] text-muted-foreground">
         <p className="inline-flex items-center gap-2">
           <Wallet className="size-3 text-primary" />
-          Disabling an instrument keeps past payments intact.
+          Disabling an instrument keeps past payments intact; enabling it
+          restores it for new payments.
         </p>
         <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-muted-foreground/60">
           Metadata only · no card data
