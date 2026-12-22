@@ -3,6 +3,7 @@ import {
   Ban,
   CheckCircle2,
   CreditCard,
+  Pencil,
   Plus,
   RefreshCw,
   Wallet,
@@ -70,6 +71,14 @@ export function MethodsPage() {
   const [expiryMonth, setExpiryMonth] = useState("");
   const [expiryYear, setExpiryYear] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editing, setEditing] = useState<PaymentMethod | null>(null);
+  const [editLabel, setEditLabel] = useState("");
+  const [editLast4, setEditLast4] = useState("");
+  const [editNetwork, setEditNetwork] = useState("");
+  const [editExpiryMonth, setEditExpiryMonth] = useState("");
+  const [editExpiryYear, setEditExpiryYear] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
 
   const methodsQuery = useQuery({
     queryKey: ["methods"],
@@ -161,6 +170,77 @@ export function MethodsPage() {
       );
     },
   });
+
+  const updateMutation = useMutation({
+    mutationFn: (input: {
+      id: string;
+      label?: string;
+      last4?: string | null;
+      network?: string | null;
+      expiry_month?: number | null;
+      expiry_year?: number | null;
+    }) => api.updatePaymentMethod(input.id, input),
+    onSuccess: async (method) => {
+      toast.success("Instrument updated", { description: method.label });
+      await queryClient.invalidateQueries({ queryKey: ["methods"] });
+      setEditOpen(false);
+    },
+    onError: (caught) => {
+      const message =
+        caught instanceof Error
+          ? caught.message
+          : "Could not update the instrument.";
+      setEditError(message);
+      toast.error("Update failed", { description: message });
+    },
+  });
+
+  const openEdit = (method: PaymentMethod) => {
+    setEditing(method);
+    setEditLabel(method.label);
+    setEditLast4(method.last4 ?? "");
+    setEditNetwork(method.network ?? "");
+    setEditExpiryMonth(method.expiry_month ? String(method.expiry_month) : "");
+    setEditExpiryYear(method.expiry_year ? String(method.expiry_year) : "");
+    setEditError(null);
+    setEditOpen(true);
+  };
+
+  const submitEdit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editing) return;
+    if (!editLabel.trim()) {
+      setEditError("Give the instrument a label.");
+      return;
+    }
+    if (editLast4 && !/^\d{4}$/.test(editLast4)) {
+      setEditError("The last four digits must be exactly four numbers.");
+      return;
+    }
+    const month = editExpiryMonth ? Number.parseInt(editExpiryMonth, 10) : null;
+    const year = editExpiryYear ? Number.parseInt(editExpiryYear, 10) : null;
+    if (month !== null && (Number.isNaN(month) || month < 1 || month > 12)) {
+      setEditError("The expiry month must sit between 1 and 12.");
+      return;
+    }
+    if (year !== null && (Number.isNaN(year) || year < 2000)) {
+      setEditError("The expiry year must be a real year.");
+      return;
+    }
+    setEditError(null);
+    try {
+      await updateMutation.mutateAsync({
+        id: editing.id,
+        label: editLabel.trim(),
+        last4: editLast4.trim() || null,
+        network: editNetwork.trim() || null,
+        expiry_month: month,
+        expiry_year: year,
+      });
+    } catch {
+      return;
+    }
+  };
 
   useEffect(() => {
     if (!createOpen) return;
@@ -370,37 +450,50 @@ export function MethodsPage() {
                     </span>
                   </TableCell>
                   <TableCell className="text-right">
-                    {method.status === "active" ? (
+                    <div className="flex items-center justify-end gap-1">
                       <Button
                         variant="ghost"
                         size="sm"
                         className="opacity-70 transition-opacity hover:opacity-100"
-                        disabled={
-                          disableMutation.isPending ||
-                          enableMutation.isPending
-                        }
-                        onClick={() => void disableMutation.mutate(method.id)}
-                        title="Disable this instrument"
+                        disabled={updateMutation.isPending}
+                        onClick={() => openEdit(method)}
+                        title="Edit this instrument"
                       >
-                        <Ban className="size-3.5" />
-                        <span className="hidden lg:inline">Disable</span>
+                        <Pencil className="size-3.5" />
+                        <span className="hidden lg:inline">Edit</span>
                       </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="opacity-70 transition-opacity hover:opacity-100"
-                        disabled={
-                          disableMutation.isPending ||
-                          enableMutation.isPending
-                        }
-                        onClick={() => void enableMutation.mutate(method.id)}
-                        title="Enable this instrument"
-                      >
-                        <CheckCircle2 className="size-3.5" />
-                        <span className="hidden lg:inline">Enable</span>
-                      </Button>
-                    )}
+                      {method.status === "active" ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="opacity-70 transition-opacity hover:opacity-100"
+                          disabled={
+                            disableMutation.isPending ||
+                            enableMutation.isPending
+                          }
+                          onClick={() => void disableMutation.mutate(method.id)}
+                          title="Disable this instrument"
+                        >
+                          <Ban className="size-3.5" />
+                          <span className="hidden lg:inline">Disable</span>
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="opacity-70 transition-opacity hover:opacity-100"
+                          disabled={
+                            disableMutation.isPending ||
+                            enableMutation.isPending
+                          }
+                          onClick={() => void enableMutation.mutate(method.id)}
+                          title="Enable this instrument"
+                        >
+                          <CheckCircle2 className="size-3.5" />
+                          <span className="hidden lg:inline">Enable</span>
+                        </Button>
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -544,6 +637,108 @@ export function MethodsPage() {
             </DialogFooter>
           </form>
         </DialogContent>
+
+        <Dialog open={editOpen} onOpenChange={setEditOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Edit payment method</DialogTitle>
+              <DialogDescription>
+                Update display metadata only. The instrument type and past
+                payments stay unchanged.
+              </DialogDescription>
+            </DialogHeader>
+
+            <form onSubmit={submitEdit} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-method-label">Label</Label>
+                <Input
+                  id="edit-method-label"
+                  value={editLabel}
+                  onChange={(event) => setEditLabel(event.target.value)}
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-method-last4">Last four</Label>
+                  <Input
+                    id="edit-method-last4"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={editLast4}
+                    onChange={(event) =>
+                      setEditLast4(event.target.value.replace(/\\D/g, ""))
+                    }
+                    placeholder="4242"
+                    className="font-mono text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-method-network">Network</Label>
+                  <Input
+                    id="edit-method-network"
+                    value={editNetwork}
+                    onChange={(event) => setEditNetwork(event.target.value)}
+                    placeholder="visa"
+                    className="font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-method-expiry-month">Expiry month</Label>
+                  <Input
+                    id="edit-method-expiry-month"
+                    inputMode="numeric"
+                    maxLength={2}
+                    value={editExpiryMonth}
+                    onChange={(event) =>
+                      setEditExpiryMonth(event.target.value.replace(/\\D/g, ""))
+                    }
+                    placeholder="09"
+                    className="font-mono text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-method-expiry-year">Expiry year</Label>
+                  <Input
+                    id="edit-method-expiry-year"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={editExpiryYear}
+                    onChange={(event) =>
+                      setEditExpiryYear(event.target.value.replace(/\\D/g, ""))
+                    }
+                    placeholder="2031"
+                    className="font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              {editError ? (
+                <div className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                  {editError}
+                </div>
+              ) : null}
+
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditOpen(false)}
+                  disabled={updateMutation.isPending}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={updateMutation.isPending}>
+                  {updateMutation.isPending ? <Spinner /> : null}
+                  Save changes
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </Dialog>
     </div>
   );
