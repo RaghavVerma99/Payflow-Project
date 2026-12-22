@@ -151,6 +151,14 @@ export function CommandPalette() {
         icon: Activity,
         run: go("/ops"),
       },
+      {
+        id: "runbook",
+        label: "Runbook",
+        hint: "Incident procedures and verification steps",
+        group: "Navigate",
+        icon: BookOpen,
+        run: go("/runbook"),
+      },
     ];
 
     const actions: Command[] = [

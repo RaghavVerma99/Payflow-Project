@@ -3,7 +3,10 @@ import {
   BookOpen,
   Clock3,
   Database,
+  ExternalLink,
+  HeartPulse,
   Scale,
+  ShieldAlert,
   Webhook,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -20,15 +23,15 @@ import {
 const thresholds = [
   [
     "Outbox lag (oldest pending/failed)",
-    "< 10s",
-    "10-60s",
-    "> 60s (5 min = page)",
+    "< 60s",
+    "60s - 5 min",
+    "> 5 min or any dead event",
   ],
   [
     "Outbox queue depth (pending+failed)",
-    "< 20",
-    "20-200",
-    "> 200 or growing 10 min",
+    "draining",
+    "sustained growth",
+    "never drains or dead event",
   ],
   ["Dead outbox events", "0", "—", "> 0"],
   [
@@ -87,13 +90,33 @@ export function RunbookPage() {
         title="Runbook"
         description="Operator actions for outbox lag, worker failure, DB restart, reconciliation mismatches, and load-test regressions. Mirrors RUNBOOK.md."
         actions={
-          <Link
-            to="/ops"
-            className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <Clock3 className="size-3.5" />
-            Operations
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/ops"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Clock3 className="size-3.5" />
+              Operations
+            </Link>
+            <a
+              href="/docs"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ExternalLink className="size-3.5" />
+              API docs
+            </a>
+            <a
+              href="/health"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-2 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <HeartPulse className="size-3.5" />
+              Health
+            </a>
+          </div>
         }
       />
 
@@ -140,9 +163,9 @@ export function RunbookPage() {
             Confirm impact before changing data. Read ops status and preserve
             evidence.
           </p>
-          <Code>{`curl -sS http://localhost:3001/health
-curl -sS -H "Authorization: Bearer $PAYFLOW_API_KEY" http://localhost:3001/v1/ops/status
-curl -sS -H "Authorization: Bearer $PAYFLOW_API_KEY" http://localhost:3001/v1/jobs?status=dead`}</Code>
+          <Code>{`curl -sS http://localhost:4000/health
+curl -sS -H "Authorization: Bearer $PAYFLOW_API_KEY" http://localhost:4000/v1/ops/status
+curl -sS -H "Authorization: Bearer $PAYFLOW_API_KEY" http://localhost:4000/v1/jobs?status=dead`}</Code>
           <p>
             Capture: UTC time, endpoint/merchant, outbox lag/counts, worker
             heartbeat, trial balance, latest reconciliation, recent
@@ -179,7 +202,7 @@ GROUP BY status;`}</Code>
             after retries/timeouts. Verify by{" "}
             <code className="font-mono text-[11px]">X-Payflow-Event-Id</code>{" "}
             (stable per event) and{" "}
-            <code className="font-mono text-[11px]">X-Payflow-Delivery-Id</code>{" "}
+            <code className="font-mono text-[11px]">X-Payflow-Delivery</code>{" "}
             (per attempt).
           </p>
           <p>
@@ -225,7 +248,7 @@ GROUP BY status;`}</Code>
             never mutates ledger entries.
           </p>
           <Code>{`npm run reconcile -- --from <iso> --to <iso> [--merchant <id>]
-curl -sS -H "Authorization: Bearer $PAYFLOW_API_KEY" http://localhost:3001/v1/reconciliation/runs`}</Code>
+curl -sS -H "Authorization: Bearer $PAYFLOW_API_KEY" http://localhost:4000/v1/reconciliation/runs`}</Code>
           <p>
             Categories:{" "}
             <code className="font-mono text-[11px]">missing_journal</code>,{" "}
@@ -269,10 +292,42 @@ GROUP BY a.merchant_id HAVING debits <> credits;`}</Code>
           <Code>{`npm run load:test
 # optional: RATE=200 DURATION=60s npm run load:test`}</Code>
           <p>
-            Expected evidence: achieved req/s, p50/p95/p99, error rate, and
-            post-run ops/reconciliation snapshot (JSON in{" "}
-            <code className="font-mono text-[11px]">reports/</code>). If outbox
-            lag grows without bound, treat as a drain bottleneck.
+            Expected evidence: achieved req/s, p50/p95/p99, error rate, drain
+            status, ledger checks, and post-run reconciliation snapshot (JSON in{" "}
+            <code className="font-mono text-[11px]">reports/</code>). The
+            committed baseline is in{" "}
+            <code className="font-mono text-[11px]">
+              docs/LOAD_TEST_BASELINE.md
+            </code>
+            ; for a quick sanity check use{" "}
+            <code className="font-mono text-[11px]">npm run load:smoke</code>.
+            If outbox lag grows without bound, treat as a drain bottleneck.
+          </p>
+        </Section>
+
+        <Section icon={ShieldAlert} title="9. Security and escalation">
+          <p>
+            <strong>Secrets:</strong> treat API keys,{" "}
+            <code className="font-mono text-[11px]">
+              PAYFLOW_API_KEY_PEPPER
+            </code>
+            , reset tokens, and{" "}
+            <code className="font-mono text-[11px]">PAYFLOW_METRICS_TOKEN</code>{" "}
+            as sensitive; never paste them into tickets or screenshots.
+          </p>
+          <p>
+            <strong>Single writer:</strong> keep exactly one API instance with
+            the mounted SQLite disk; do not run horizontal replicas.
+          </p>
+          <p>
+            <strong>Escalate</strong> for an unbalanced ledger, unexplained
+            reconciliation mismatches, suspected data loss/corruption, or
+            repeated dead webhook events after endpoint repair.
+          </p>
+          <p>
+            <strong>Post-incident:</strong> attach the DB snapshot reference,
+            timeline, metrics/dashboard excerpt, SQL/curl output, and
+            failure-harness or k6 evidence summary.
           </p>
         </Section>
       </div>
@@ -300,6 +355,7 @@ GROUP BY a.merchant_id HAVING debits <> credits;`}</Code>
               <li>npm run worker</li>
               <li>npm run reconcile -- --from &lt;iso&gt; --to &lt;iso&gt;</li>
               <li>npm run test:failure</li>
+              <li>npm run load:smoke</li>
               <li>npm run load:test</li>
             </ul>
           </div>

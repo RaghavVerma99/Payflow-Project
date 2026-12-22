@@ -70,7 +70,7 @@ function lagTone(seconds: number | null): "good" | "warn" | "bad" | "default" {
   if (seconds === null) return "good";
   if (seconds > 300) return "bad";
   if (seconds > 60) return "warn";
-  return "default";
+  return "good";
 }
 
 function formatLag(seconds: number | null): string {
