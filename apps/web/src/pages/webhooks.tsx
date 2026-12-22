@@ -35,6 +35,7 @@ import {
   Label,
   Skeleton,
   Spinner,
+  Select,
   Table,
   TableBody,
   TableCell,
@@ -42,7 +43,12 @@ import {
   TableHeader,
   TableRow,
 } from "../components/ui";
-import { api, apiOrigin, type WebhookEndpoint } from "../lib/api";
+import {
+  api,
+  apiOrigin,
+  type WebhookEndpoint,
+  type WebhookEvent,
+} from "../lib/api";
 import { cn, humanize, jsonPretty, relativeTime } from "../lib/utils";
 
 const SINK_TOKEN = "demo";
@@ -162,6 +168,7 @@ export function WebhooksPage() {
   const [editUrl, setEditUrl] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
+  const [eventStatus, setEventStatus] = useState<string>("all");
   const [created, setCreated] = useState<{
     id: string;
     url: string;
@@ -174,8 +181,15 @@ export function WebhooksPage() {
   });
 
   const eventsQuery = useQuery({
-    queryKey: ["webhook-events"],
-    queryFn: () => api.webhookEvents({ limit: 25 }),
+    queryKey: ["webhook-events", eventStatus],
+    queryFn: () =>
+      api.webhookEvents({
+        limit: 25,
+        status:
+          eventStatus === "all"
+            ? null
+            : (eventStatus as WebhookEvent["status"]),
+      }),
     refetchInterval: 5000,
   });
 
@@ -611,7 +625,22 @@ export function WebhooksPage() {
               Queued by the domain, delivered by the worker.
             </p>
           </div>
-          <Badge variant="outline">{events.length} loaded</Badge>
+          <div className="flex items-center gap-2">
+            <Select
+              value={eventStatus}
+              onChange={(event) => setEventStatus(event.target.value)}
+              aria-label="Filter events by status"
+              className="h-8 w-[170px] text-xs"
+            >
+              <option value="all">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="delivered">Delivered</option>
+              <option value="partially_delivered">Partially delivered</option>
+              <option value="failed">Failed</option>
+              <option value="dead">Dead</option>
+            </Select>
+            <Badge variant="outline">{events.length} loaded</Badge>
+          </div>
         </CardHeader>
 
         {eventsQuery.isLoading ? (
