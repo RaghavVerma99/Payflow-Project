@@ -398,9 +398,9 @@ timeout ──▶ "unknown"     ✓ then lookup() → succeeded | failed
 Refunds follow the same path (`unknown` → `reconcile_refund`).
 
 This is **outcome reconciliation**: resolving one uncertain processor call. It is
-separate from the planned **gateway-to-ledger reconciliation** job (Part IX),
-which compares recorded gateway settlement facts with posted journals across a
-window and reports mismatches.
+separate from the **gateway-to-ledger reconciliation** job (Part IX), which
+compares recorded gateway settlement facts with posted journals across a window
+and reports mismatches.
 
 > [!IMPORTANT]
 > A timeout is never a decline. Simplifying that away turns the ledger into
@@ -1179,13 +1179,15 @@ npm run format:check  # prettier, no writes
 CI runs exactly this on Node 22 (`.github/workflows/ci.yml`). Nothing merges
 without a green gate.
 
-Planned reliability commands (not yet implemented; see Part IX and
+Reliability commands (see Part IX and
 [`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md)):
 
 ```bash
 npm run reconcile -- --from <iso> --to <iso>  # gateway-to-ledger comparison
-npm run test:failure                          # kill worker, duplicate webhook, DB restart
-npm run load:test                             # k6 at 200 req/s, p50/p95/p99, post-run checks
+npm run test:failure                          # kill worker, duplicate webhook, DB restart, partial endpoints
+npm run load:smoke                            # 20 req/s × 5s isolated k6 sanity check
+npm run load:test                             # k6 at 200 req/s, p50/p95/p99, drain/ledger checks
+npm run worker                                # standalone worker against PAYFLOW_DB_PATH
 ```
 
 For incident procedures (outbox backlog, stale worker, duplicate webhooks, DB
@@ -1271,10 +1273,10 @@ Each lab takes two minutes and produces an observation you can defend.
 | `payouts`                   | Money out of payable       | Status, destination, failure code                                   |
 | `disputes`                  | Chargeback overlay         | Status limited to open/won/lost                                     |
 | `dev_sink`                  | Development sink           | Records received payloads                                           |
-| `gateway_events`            | _Planned_ settlement facts | Append-only gateway facts keyed by event id; used by reconciliation |
-| `reconciliation_runs`       | _Planned_ report headers   | Window, status, checked count, mismatch count, summary              |
-| `reconciliation_mismatches` | _Planned_ mismatch rows    | Category, source, expected/actual amounts, details                  |
-| `worker_heartbeats`         | _Planned_ worker liveness  | Last poll/seen timestamps for dashboard staleness                   |
+| `gateway_events`            | Settlement facts           | Append-only gateway facts keyed by event id; used by reconciliation |
+| `reconciliation_runs`       | Report headers             | Window, status, checked count, mismatch count, summary              |
+| `reconciliation_mismatches` | Mismatch rows              | Category, source, expected/actual amounts, details                  |
+| `worker_heartbeats`         | Worker liveness            | Last poll/seen timestamps for dashboard staleness                   |
 
 ```text
 merchants 1 ──< api_keys
@@ -1336,12 +1338,13 @@ existing migration files once released.
 
 ---
 
-# Part IX — Reliability proof (planned)
+# Part IX — Reliability proof
 
-**Status:** documentation-only plan; nothing in this part is implemented yet. The
-full design, audit, phases, and acceptance criteria live in
-[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md), and incident
-procedures live in [`RUNBOOK.md`](./RUNBOOK.md).
+**Status:** implemented. The full design, audit, phases, and acceptance criteria
+live in [`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md); incident
+procedures live in [`RUNBOOK.md`](./RUNBOOK.md); the measured local 200 req/s
+baseline lives in [`docs/LOAD_TEST_BASELINE.md`](./docs/LOAD_TEST_BASELINE.md) and
+[`docs/load-baseline.json`](./docs/load-baseline.json).
 
 The existing ledger and outbox already encode the right invariants. This part adds
 the evidence that they hold under load and failure:
@@ -1357,85 +1360,111 @@ flowchart LR
     O --> D["Outbox lag metric + dashboard"]
     G --> R["Reconciliation job"] --> L
     R --> M["Mismatch reports"]
-    D --> DNS["Console /ops (planned)"]
-    RUN["RUNBOOK.md + console runbook (planned)"] -.-> DNS
+    D --> DNS["Console /ops"]
+    RUN["RUNBOOK.md + console /runbook"] -.-> DNS
 ```
 
 ### 9.1 Outbox lag and dashboard
 
 - **Definition:** outbox lag is the age of the oldest `webhook_events` row in
-  `pending`/`failed` (exclude `delivered`/`dead`; dead events are their own page).
-- **Surfaces:** planned `GET /v1/ops/status` (authenticated, merchant-scoped) for
-  a small console dashboard with outbox lag, pending/failed/dead counts, queue
-  depth, worker heartbeat age, trial balance, and latest reconciliation result.
-  Optional `GET /metrics` Prometheus text is guarded by `PAYFLOW_METRICS_TOKEN`.
-- **Worker heartbeat:** a small planned `worker_heartbeats` table updated on poll
-  ticks so a stopped worker is distinguishable from a deep queue.
-- **Thresholds:** initial suggestion is warn at 60 s lag, page at 5 min or any dead
-  event/job, page when worker heartbeat is older than 30 s, and always page on an
-  unbalanced ledger. Tune after measured load runs.
+  `pending`/`failed` (`oldest_pending_age_seconds` in ops status; `delivered`/`dead`
+  are excluded and dead events have their own counter).
+- **Surfaces:** `GET /v1/ops/status` (authenticated, merchant-scoped) backs the
+  console dashboard at `/ops` with outbox lag, pending/failed/dead counts, job
+  status counts, oldest active job age, worker heartbeats, trial balance, and the
+  latest reconciliation result. The optional `GET /metrics` Prometheus text endpoint
+  is guarded by `PAYFLOW_METRICS_TOKEN` (404 when unset, 401 on a wrong/missing
+  bearer token) and exports gauges including
+  `payflow_reconciliation_unresolved_mismatches`.
+- **Worker heartbeat:** `worker_heartbeats` is upserted on worker poll ticks.
+  `worker.enabled` reports the configured worker flag,
+  `worker.enabled_in_process` whether the API process itself runs a worker, and
+  `worker.stale` is true when no fresh heartbeat exists (within 30 s) or when the
+  in-process worker is enabled but has not heartbeated. A fresh standalone worker
+  heartbeat keeps `stale` false with `PAYFLOW_WORKER_ENABLED=false`.
+- **Thresholds:** outbox lag < 60 s healthy, 60 s–5 min warn, > 5 min or any dead
+  event/job page; worker heartbeat < 10 s healthy, 10–30 s warn, > 30 s page; any
+  unbalanced ledger always pages; unresolved reconciliation mismatches after the
+  grace window page. These are mirrored in `/ops`, `/runbook`, and `RUNBOOK.md`.
+- **Operational config:** `PAYFLOW_WORKER_POLL_MS`,
+  `PAYFLOW_WORKER_MAX_JOBS_PER_TICK` (default 20), and
+  `PAYFLOW_WORKER_LEASE_SECONDS` tune worker throughput/leases.
 
 ### 9.2 Gateway-to-ledger reconciliation
 
-- **Planned input:** append-only `gateway_events` for final settlement facts
+- **Input:** append-only `gateway_events` for final settlement facts
   (`payment.succeeded`, `refund.succeeded`, `payout.paid`, `dispute.lost`), keyed
   by a unique gateway event id so retries cannot duplicate the fact. Test/dev
-  fixtures can insert events independently so detection is actually exercised.
-- **Planned comparison:** for each source in a time window with a grace period,
-  match gateway facts to posted `ledger_transactions`/`ledger_entries` and report
-  `missing_journal`, `orphan_journal`, `amount_mismatch`, `currency_mismatch`,
+  fixtures insert events independently so detection is exercised.
+- **Comparison:** for each merchant/window with a grace period, match gateway facts
+  to posted `ledger_transactions`/`ledger_entries` and report `missing_journal`,
+  `orphan_journal`, `amount_mismatch`, `currency_mismatch`,
   `duplicate_gateway_event`, and informational `unmatched_pending`.
-- **Planned execution:** durable/scheduled job (`reconcile_gateway`, interval
-  configurable) plus CLI `npm run reconcile -- --from ... --to ...`; results stored
-  in `reconciliation_runs` and `reconciliation_mismatches`, exposed via
-  merchant-scoped API. **Report-only:** never edits entries; corrections require
-  reviewed compensating journals.
+- **Execution:** durable scheduled worker job `reconcile_gateway`
+  (`PAYFLOW_RECONCILIATION_INTERVAL_SECONDS`, default 300, `0` disables; grace
+  `PAYFLOW_RECONCILIATION_GRACE_SECONDS`, default 30), CLI
+  `npm run reconcile -- --from <iso> --to <iso> [--merchant <id>] [--grace <seconds>]`,
+  and merchant-scoped API (`POST /v1/reconciliation/runs`,
+  `GET /v1/reconciliation/runs`, `GET /v1/reconciliation/runs/:id`). Results are
+  stored in `reconciliation_runs` and `reconciliation_mismatches`. **Report-only:**
+  it never edits entries; corrections require reviewed compensating journals.
 - **Relationship to existing reconciliation:** `reconcile_payment/refund/payout`
-  resolves an `unknown` timeout with `lookupSimulation` (concept 9). The new job
+  resolves an `unknown` timeout with `lookupSimulation`. Gateway reconciliation
   compares aggregate settlement facts with the books across a window.
 
 ### 9.3 Failure injection scenarios
 
-Run with `npm run test:failure` in an isolated temporary database, with the API
-and standalone worker as separate processes so the worker can be killed without
-the API:
+Run with `npm run test:failure` (~40 s) in an isolated temporary database, with the
+API and standalone worker as separate processes so the worker can be killed
+without the API. The harness writes per-scenario JSON under `reports/` (for
+example `reports/failure-harness-*.json`) and exits non-zero on any failed
+assertion.
 
-| Scenario               | Injection                                                                                        | Assertion / expected result                                                                                         |
-| ---------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Kill worker mid-outbox | Blocking sink; `SIGKILL` worker while a delivery is in flight; restart                           | Lease expires, job recovers, event eventually delivers; duplicate possible and deduped by event id; ledger balanced |
-| Duplicate webhooks     | Replay/retry a delivered event; sink dedupes by `x-payflow-event-id`                             | At-least-once duplicates visible in delivery log; one business effect; one journal per source                       |
-| Database restart       | File DB; `SIGKILL` service/worker during activity; restart same file                             | `integrity_check = ok`, committed rows survive, leases recover, outbox resumes, balance holds                       |
-| Worker stopped at rest | Stop worker, create payment, observe backlog, start worker                                       | Payment waits; lag/heartbeat show stale; settles and drains after start                                             |
-| Partial endpoints      | One endpoint succeeds, one fails (requires fixing `partially_delivered` status constraint first) | Successful endpoint is skipped; failed endpoint retries; explicit event state                                       |
+| Scenario                 | Injection                                                                        | Assertion / expected result                                                                                         |
+| ------------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Kill worker mid-outbox   | Blocking sink; `SIGKILL` worker while a delivery is in flight; restart           | Lease expires, job recovers, event eventually delivers; duplicate possible and deduped by event id; ledger balanced |
+| Duplicate webhooks       | Replay/retry a delivered event; sink dedupes by `x-payflow-event-id`             | At-least-once duplicates visible in delivery log; one business effect; one journal per source                       |
+| Database restart         | File DB; `SIGKILL` service/worker during activity; restart same file             | `integrity_check = ok`, committed rows survive, leases recover, outbox resumes, balance holds                       |
+| Partial endpoint failure | One endpoint succeeds, one fails; `partially_delivered` is allowed by the schema | Successful endpoint is skipped; failed endpoint retries; explicit event state; ledger balanced                      |
 
 Every scenario emits JSON evidence with observed counts and assertions, including
 trial balance, per-journal balance, no duplicate `(source_type, source_id)`
-journals, and (when implemented) zero unexplained reconciliation mismatches.
+journals, and zero unexplained reconciliation mismatches.
 
 ### 9.4 Load profile at 200 requests/second
 
-- **Planned tool:** k6 (`load/k6/payments.js` + wrapper), constant-arrival-rate
-  executor at 200 iterations/second for 3 minutes, unique idempotency keys,
-  isolated temp DB, test-only raised rate limit. Never run against the shared demo.
-- **Recorded metrics:** p50, p95, p99 of `http_req_duration`, achieved RPS,
-  `http_req_failed`, dropped iterations, status counts (`429`/`500`/
-  `SQLITE_BUSY`), plus post-run queue/outbox drain, trial balance, and
-  reconciliation checks.
-- **Proposed initial thresholds:** p95 < 500 ms, p99 < 1000 ms, failure rate < 1%,
-  zero 429s, near-zero dropped iterations. These are hypotheses until the first
-  measured baseline is recorded and committed with environment/commit metadata.
+- **Tool:** k6 (`scripts/load/payments.js`) driven by the isolated Node runner
+  `scripts/load/run.ts` via `npm run load:test` (200 req/s for 60 s) or
+  `npm run load:smoke` (20 req/s for 5 s). The profile uses the
+  `constant-arrival-rate` executor, unique idempotency keys, a fresh temporary
+  SQLite DB, a test-only raised rate limit, and refuses external `--base-url`
+  targets. The worker is started after the measured load phase so ingress latency
+  is isolated, then queued jobs/outbox events are drained before post-run checks.
+- **Recorded metrics:** p50, p95, p99 and avg/max of `http_req_duration`, achieved
+  RPS, `http_req_failed`, dropped iterations, elapsed time, drain wait, job/outbox
+  dead counts, trial balance, duplicate/unbalanced journal counts, and
+  reconciliation results. Evidence JSON is written to `reports/` and committed
+  baseline summaries to `docs/`.
+- **Thresholds:** error rate < 1%, dropped iterations < 1%, p50 < 500 ms, p95 <
+  1,500 ms, p99 < 3,000 ms, achieved rate >= 95% of target, drained queue/outbox,
+  zero dead jobs/events, balanced trial balance, no duplicate/unbalanced journals,
+  and clean reconciliation. The first measured local baseline (200 req/s, p50
+  3.13 ms, p95 6.51 ms, p99 58.11 ms, 12,001 requests, 0 errors) is recorded in
+  [`docs/LOAD_TEST_BASELINE.md`](./docs/LOAD_TEST_BASELINE.md).
 
 ### 9.5 Documentation and operations
 
-- [`RUNBOOK.md`](./RUNBOOK.md) is the on-call page for backlog, duplicate
-  webhooks, worker death, DB restart, reconciliation mismatch, ledger imbalance,
-  and load regression. The planned dashboard links to it and a planned console
-  runbook page mirrors it.
-- Audit findings fixed in docs: `synchronous = FULL` (not NORMAL), “eighteen
-  concepts” (not sixteen), README missing backtick. Known implementation gap to
-  fix before partial-failure tests: `worker.ts` can write
-  `webhook_events.status = 'partially_delivered'`, but the current schema CHECK
-  does not allow that value.
+- [`RUNBOOK.md`](./RUNBOOK.md) is the canonical on-call page for backlog,
+  duplicate webhooks, worker death, DB restart, reconciliation mismatch, ledger
+  imbalance, and load regression. The `/ops` dashboard links to it, and the
+  console `/runbook` page mirrors the procedures with copyable commands and links
+  to `/health` and `/docs`; the command palette also exposes it.
+- CI (`.github/workflows/ci.yml`) runs format, typecheck, tests, the failure
+  harness, and build. Nightly (`.github/workflows/nightly.yml`) installs pinned
+  k6 v2.4.0, runs `npm run load:test`, and uploads `reports/load-*.json` evidence.
+- Audit findings fixed in docs and code: `synchronous = FULL`,
+  `partially_delivered` allowed by the schema, worker heartbeat/stale semantics,
+  and deterministic latest-reconciliation selection.
 
 ---
 

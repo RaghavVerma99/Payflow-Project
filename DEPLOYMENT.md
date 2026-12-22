@@ -204,18 +204,28 @@ On PowerShell, set the variables with `$env:NAME = "value"` before each command.
 The reliability proof is specified in
 [`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md). Implemented components:
 
-- An authenticated reliability dashboard (planned console route `/ops`) showing
-  outbox lag, pending/failed/dead webhook events, queue depth, worker heartbeat,
-  trial balance, and the latest reconciliation result.
-- `GET /v1/ops/status` for the dashboard and an optional `GET /metrics` Prometheus
-  endpoint. The metrics endpoint is deployment-level and must be guarded by
-  `PAYFLOW_METRICS_TOKEN`; leave it unset to keep it unavailable.
+- An authenticated reliability dashboard at console route `/ops` showing outbox
+  lag, pending/failed/dead webhook events, queue depth, worker heartbeat, trial
+  balance, and the latest reconciliation result, with refresh/polling and stale
+  worker banners.
+- `GET /v1/ops/status` (merchant-scoped, authenticated) for the dashboard and an
+  optional `GET /metrics` Prometheus endpoint. The metrics endpoint is
+  deployment-level and guarded by `PAYFLOW_METRICS_TOKEN`; when the token is unset
+  `/metrics` returns 404, and requests without the matching bearer token get 401.
+  The exported gauges are `payflow_outbox_pending_events`,
+  `payflow_outbox_failed_events`, `payflow_outbox_dead_events`,
+  `payflow_outbox_oldest_age_seconds`, `payflow_jobs_active`,
+  `payflow_jobs_dead`, `payflow_worker_heartbeat_age_seconds`,
+  `payflow_ledger_unbalanced_merchants`, and
+  `payflow_reconciliation_unresolved_mismatches`.
 - A scheduled gateway-to-ledger reconciliation job
   (`PAYFLOW_RECONCILIATION_INTERVAL_SECONDS`, default 300, `0` disables) plus CLI
   (`npm run reconcile -- --from <iso> --to <iso>`). `PAYFLOW_RECONCILIATION_GRACE_SECONDS`
   controls the pending grace window. It is report-only and never edits journals.
   Existing timeout reconciliation jobs are unchanged.
-- A runbook page in the console that mirrors [`RUNBOOK.md`](./RUNBOOK.md).
+- A console runbook page at `/runbook` (linked from the dashboard and command
+  palette) that mirrors [`RUNBOOK.md`](./RUNBOOK.md) with copyable commands and
+  links to `/health` and `/docs`.
 
 Operational notes:
 
@@ -226,13 +236,19 @@ Operational notes:
 - Failure injection (`npm run test:failure`) and test-only failpoints must run
   locally/dev/CI only, never on Render. The harness uses separate API/worker
   processes and temporary SQLite files.
-- Suggested initial alert thresholds: outbox lag > 60 s warn, > 5 min page; any
-  `dead` webhook event or dead job pages; worker heartbeat older than 30 s pages;
-  any unbalanced ledger always pages. Tune after a measured baseline and record
-  the thresholds in the runbook.
-- Keep the planned metrics/token and reconciliation intervals out of public
-  screenshots, and leave `PAYFLOW_WORKER_ENABLED=true` so the worker heartbeat and
-  outbox drain stay active.
+- Alert thresholds (aligned with `/ops`, `/runbook`, and [`RUNBOOK.md`](./RUNBOOK.md)):
+  outbox lag < 60 s healthy, 60 s–5 min warn, > 5 min page; any `dead` webhook
+  event or dead job pages; worker heartbeat < 10 s healthy, 10–30 s warn, > 30 s
+  page; any unbalanced ledger or unresolved reconciliation mismatch after the grace
+  window always pages. Re-evaluate if a measured load baseline changes the data
+  path.
+- Keep `PAYFLOW_METRICS_TOKEN` and reconciliation intervals/config out of public
+  screenshots, and leave `PAYFLOW_WORKER_ENABLED=true` (or run a standalone worker)
+  so the worker heartbeat and outbox drain stay active.
+- The committed load baseline for local hardware is in
+  [`docs/LOAD_TEST_BASELINE.md`](./docs/LOAD_TEST_BASELINE.md); nightly CI runs
+  the same isolated 200 req/s test and uploads `reports/load-*.json`. The runner
+  refuses external targets, so it must not be pointed at the Render service.
 
 ## Troubleshooting
 

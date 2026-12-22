@@ -1,18 +1,20 @@
 # PayFlow Runbook
 
 **Audience:** on-call operator or engineer running PayFlow.
-**Status:** document covers the current single-instance SQLite service. Items
-marked **(planned)** are specified in
-[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md) and are not
-implemented yet; do not assume those endpoints/jobs exist until the
-corresponding phase lands.
+**Status:** document covers the current single-instance SQLite service including
+the operations dashboard (`/ops`), console runbook (`/runbook`), failure harness,
+and isolated load runner. Commands and endpoints below are implemented; see
+[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md) for design and
+[`docs/LOAD_TEST_BASELINE.md`](./docs/LOAD_TEST_BASELINE.md) for measured
+load-test evidence.
 
 Companion documents:
 
 - [`README.md`](./README.md) — setup and commands
 - [`DEEP_DIVE.md`](./DEEP_DIVE.md) — concepts and traces
 - [`DEPLOYMENT.md`](./DEPLOYMENT.md) — Render deployment and security
-- [`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md) — plan and acceptance criteria
+- [`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md) — design and acceptance criteria
+- [`docs/LOAD_TEST_BASELINE.md`](./docs/LOAD_TEST_BASELINE.md) — measured 200 req/s baseline
 
 ---
 
@@ -24,8 +26,22 @@ Companion documents:
    curl -fsS http://localhost:4000/health | jq .
    ```
 
-   `/health` currently returns database status, worker enabled/disabled, and total
-   `queue_depth`. It does not yet report outbox lag or worker heartbeat.
+   `/health` returns database status, worker enabled/disabled, and total
+   `queue_depth`.
+
+   For outbox lag, job counts, worker heartbeat, ledger balance, and latest
+   reconciliation, call the merchant-scoped ops endpoint (or open the `/ops`
+   page in the console):
+
+   ```bash
+   curl -fsS http://localhost:4000/v1/ops/status \
+     -H "Authorization: Bearer $PAYFLOW_API_KEY" | jq .
+   ```
+
+   `worker.enabled_in_process` reports the API's embedded worker setting;
+   `worker.stale` is true when a heartbeat is required but missing/older than
+   30 seconds. A fresh standalone worker heartbeat keeps `stale` false even when
+   the API has `PAYFLOW_WORKER_ENABLED=false`.
 
 2. Check the books **before** touching data:
 
@@ -35,7 +51,7 @@ Companion documents:
    ```
 
    `balanced` must be `true`. If it is false, stop and follow
-   [Ledger imbalance](#51-ledger-imbalance).
+   [Ledger imbalance](#7-ledger-imbalance).
 
 3. Check the job queue and recent errors (replace the DB path if not
    `/data/payflow.db`):
@@ -66,15 +82,22 @@ Companion documents:
 5. Look at worker logs for `worker.claimed`, `worker.completed`, `worker.failed`,
    `worker.tick_failed`, and `request.failed`.
 
-**Golden signals and thresholds (planned dashboard/metrics):**
+**Golden signals and thresholds** (mirrored in the `/ops` page and `/runbook`):
 
-| Signal                      | Healthy          | Warn             | Page / act now                       |
-| --------------------------- | ---------------- | ---------------- | ------------------------------------ |
-| Outbox lag (oldest pending) | < 5 s            | 5 s – 60 s       | > 5 min, or any `dead` webhook event |
-| Active queue depth          | draining         | sustained growth | never drains, or dead jobs present   |
-| Worker heartbeat age        | < 10 s           | 10 s – 30 s      | > 30 s (worker likely stopped)       |
-| Trial balance               | `balanced: true` | —                | any `balanced: false`                |
-| Reconciliation mismatches   | 0                | —                | any unexplained mismatch             |
+| Signal                                | Healthy               | Warn                     | Page / act now                       |
+| ------------------------------------- | --------------------- | ------------------------ | ------------------------------------ |
+| Outbox lag (oldest pending/failed)    | < 60 s                | 60 s – 5 min             | > 5 min, or any `dead` webhook event |
+| Outbox queue depth (pending + failed) | draining              | sustained growth         | never drains, or a dead event        |
+| Active jobs / dead jobs               | active stable, dead 0 | active growing for 5 min | any `dead` job                       |
+| Worker heartbeat age                  | < 10 s                | 10 s – 30 s              | > 30 s (worker likely stopped)       |
+| Trial balance                         | `balanced: true`      | —                        | any `balanced: false`                |
+| Reconciliation unresolved mismatches  | 0                     | —                        | > 0 after the grace window           |
+
+`GET /v1/ops/status` is authenticated and merchant-scoped. If
+`PAYFLOW_METRICS_TOKEN` is set, `GET /metrics` returns Prometheus text when
+called with `Authorization: Bearer $PAYFLOW_METRICS_TOKEN`; when unset it returns 404. `payflow_reconciliation_unresolved_mismatches` is a global gauge derived
+from each merchant's latest reconciliation run. Alert thresholds are documented
+here because this project does not ship an external Prometheus/Grafana stack.
 
 ---
 
@@ -88,11 +111,14 @@ grows; consumer reports missing webhooks.
    `PAYFLOW_WORKER_ENABLED`; if `false`, start the standalone worker:
 
    ```bash
-   PAYFLOW_WORKER_ENABLED=true npm run worker -w @payflow/api
+   PAYFLOW_WORKER_ENABLED=true npm run worker
    ```
 
-   (The standalone CLI was built for split-worker operation; it updates its own
-   instance of the job queue in the same SQLite database.)
+   The standalone CLI runs the worker against the same SQLite database with its
+   own heartbeat and lease; `PAYFLOW_WORKER_POLL_MS`,
+   `PAYFLOW_WORKER_MAX_JOBS_PER_TICK` (default 20), and
+   `PAYFLOW_WORKER_LEASE_SECONDS` tune its loop. Ensure only the intended
+   embedded or standalone worker processes are running.
 
 2. Inspect active delivery jobs. A job in `running` with an expired
    `lease_expires_at` is reclaimed on the next poll. A job in `retrying` is
@@ -126,8 +152,9 @@ grows; consumer reports missing webhooks.
    and `GET /v1/accounts` still reports `balanced: true`. If the receiver does not
    deduplicate, expect duplicate deliveries during recovery — see below.
 
-6. With the planned metrics: confirm outbox lag trends to < 5 s and
-   `payflow_outbox_dead_events = 0`.
+6. Confirm outbox lag trends back below 60 seconds, queue depth drains, and
+   `payflow_outbox_dead_events` / dead job counts are 0 via `/v1/ops/status`
+   (or `/metrics` when its token is configured).
 
 ---
 
@@ -216,10 +243,11 @@ webhook event not delivered, worker process missing from logs/process list.
    state), and the trial balance balanced. If the job repeatedly crashes, inspect
    `last_error`, the payload, and logs before raising retry limits.
 
-6. For the automated proof, run the planned harness (`npm run test:failure`) with
-   the `kill-worker-mid-outbox` scenario and attach its JSON evidence. The
-   planned worker heartbeat metric should go stale during the outage and recover
-   on restart.
+6. For the automated proof, run `npm run test:failure` (or copy the
+   `kill_worker_mid_outbox` scenario) in an isolated temp DB and attach its JSON
+   evidence from `reports/failure-harness-*.json`. During the outage the worker
+   heartbeat ages and `/v1/ops/status` reports `worker.stale = true`; it recovers
+   after restart.
 
 ---
 
@@ -264,12 +292,14 @@ errors after a host/container restart.
 
 5. If `integrity_check` fails or the file is missing, restore the most recent
    backup (Render disk snapshot or file copy) while the service is stopped, then
-   restart. If data was lost, reconcile gateway settlements against journals
-   **(planned)** before declaring recovery complete.
+   restart. If data was lost, run gateway-to-ledger reconciliation (section 6)
+   before declaring recovery complete.
 
 6. Confirm no torn writes: no payments missing expected jobs/events for their
-   state, no duplicate journals, balanced trial balance, and (planned) a clean
-   reconciliation run. Attach the planned database-restart failure-harness evidence.
+   state, no duplicate journals, balanced trial balance, and a clean
+   reconciliation run (`POST /v1/reconciliation/runs` or `npm run reconcile`).
+   Attach the database-restart failure-harness evidence from
+   `reports/failure-harness-*.json` (scenario `db_restart_recovery`).
 
 ---
 
@@ -277,19 +307,23 @@ errors after a host/container restart.
 
 Distinguish two mechanisms:
 
-- **Outcome reconciliation (current):** `jobs` of kind `reconcile_payment`,
+- **Outcome reconciliation:** `jobs` of kind `reconcile_payment`,
   `reconcile_refund`, `reconcile_payout` resolve `unknown` outcomes by calling
   `lookupSimulation` after a ~5 s delay. If stuck, inspect those jobs and their
   `next_run_at`/`last_error`; they normally resolve in ~6 s.
-- **Gateway-to-ledger reconciliation (planned):** compares append-only
-  `gateway_events` with posted journals and stores reports in
-  `reconciliation_runs` / `reconciliation_mismatches`. It is report-only and
-  never edits the ledger.
+- **Gateway-to-ledger reconciliation:** compares append-only `gateway_events`
+  with posted journals in a window, storing reports in `reconciliation_runs` /
+  `reconciliation_mismatches`. A scheduled worker job runs every
+  `PAYFLOW_RECONCILIATION_INTERVAL_SECONDS` (default 300, `0` disables) with
+  `PAYFLOW_RECONCILIATION_GRACE_SECONDS` (default 30) for in-flight pending work.
+  It is report-only and never edits the ledger.
 
-**Planned triage flow once implemented:**
+**Triage flow:**
 
-1. Trigger or inspect a run (`POST/GET /v1/reconciliation/runs`) or use the CLI
-   (`npm run reconcile -- --from ... --to ...`).
+1. Trigger or inspect a run via `POST /v1/reconciliation/runs` (`window_from`,
+   `window_to`, optional `grace_seconds`), `GET /v1/reconciliation/runs` /
+   `/v1/reconciliation/runs/:id`, or the CLI
+   (`npm run reconcile -- --from <iso> --to <iso> [--merchant <id>] [--grace <seconds>]`).
 2. For each mismatch category:
    - `missing_journal`: check the source aggregate (payment/refund/payout/dispute)
      state, its job, and whether a gateway fact arrived before settlement;
@@ -337,7 +371,7 @@ Distinguish two mechanisms:
 
 3. Check for duplicate journals per source and compare business aggregates
    (successful payments/refunds/payouts/lost disputes) with journal totals; run
-   the planned reconciliation job for a systematic comparison.
+   gateway-to-ledger reconciliation (section 6) for a systematic comparison.
 4. Do not “fix” entries directly: `trg_ledger_entries_no_update`,
    `trg_ledger_entries_no_delete`, and posted-journal delete protection enforce
    immutability. Any correction must be a new balanced compensating journal
@@ -351,25 +385,50 @@ Distinguish two mechanisms:
 Run only against an isolated test instance/database — never the shared Render demo
 or production.
 
-1. Set up a temp DB and test-only high rate limit, for example
-   `PAYFLOW_RATE_LIMIT_MAX=1000000 PAYFLOW_DB_PATH=/tmp/payflow-load.db`, seed,
-   and start the API (and worker if exercising outbox drain).
-2. Run `npm run load:test` (planned wrapper) or
-   `k6 run load/k6/payments.js`. The default profile targets 200 req/s for 3
-   minutes and writes a summary with **p50, p95, p99**, achieved RPS, failure
-   rate, dropped iterations, and status-code counts.
+1. Install `k6` locally (the isolated runner uses the `k6` on `PATH`; CI/nightly
+   installs v2.4.0). No manual temp DB setup is needed for the wrapper.
+
+2. Run `npm run load:test`, or `npm run load:smoke` for a short 20 req/s × 5s
+   sanity check. The defaults are 200 req/s for 60 seconds via
+   `scripts/load/payments.js` and `scripts/load/run.ts`; override with
+   `--rate`, `--duration`, and `--drain-timeout-ms` (or `RATE`, `DURATION`,
+   `DRAIN_TIMEOUT_MS`, default drain timeout 600,000 ms):
+   `npm run load:test -- --rate 200 --duration 60s`. The runner creates a fresh
+   temporary SQLite DB, seeds a test merchant, starts the API on a free local
+   port, runs k6, then starts the standalone worker to drain queued jobs and
+   outbox events before checking the ledger and running reconciliation. It
+   refuses external `--base-url` targets.
+
+   To run k6 directly against your own isolated local API instead, use
+   `BASE_URL=http://127.0.0.1:4000 API_KEY=... RATE=200 DURATION=60s k6 run scripts/load/payments.js`.
+
 3. Interpret:
-   - p95/p99 regression or `http_req_failed` > 1%: inspect latency/error breakdown;
-     check for `429` (rate-limit config), `500`, `SQLITE_BUSY`, disk pressure, or
-     worker/queue backlog.
-   - `dropped_iterations`: k6 could not sustain 200 rps; check VUs/CPU/DB latency
-     rather than silently lowering the target.
+   - p95/p99 regression or `http_req_failed` >= 1%: inspect latency/error
+     breakdown; check for `429` (rate-limit config), `500`, `SQLITE_BUSY`, disk
+     pressure, or worker/queue backlog.
+   - `dropped_iterations`: k6 could not sustain the target rate; check VUs/CPU/DB
+     latency rather than silently lowering the target.
+   - Achieved rate outside 95% of target, or any failed post-run check, exits
+     non-zero and prints the failed check names.
    - Post-run queue/outbox not drained: follow
      [Stalled outbox](#2-recovering-a-stalled-outbox--webhook-backlog) and report
      the backlog; the run is not a pass if the ledger/reconciliation check fails.
-4. Post-run checks must confirm `GET /v1/accounts` `balanced: true`, no duplicate
-   journals, and (planned) reconciliation has no unexplained mismatches. Record the
-   result summary with date, commit, environment, and machine details.
+
+4. Thresholds (aligned across `scripts/load/payments.js`, the runner, and this
+   runbook): error rate < 1%, dropped iterations < 1%, p50 < 500 ms,
+   p95 < 1,500 ms, p99 < 3,000 ms, achieved rate >= 95% of target. The JSON
+   evidence also requires the queue/outbox drained, zero dead jobs/events, a
+   balanced trial balance, no duplicate or unbalanced journals, and a clean
+   reconciliation run with zero unresolved mismatches.
+
+5. Evidence is written to `reports/load-summary-*.json` and
+   `reports/load-evidence-*.json` (git-ignored) with date, commit, machine
+   environment, achieved RPS, p50/p95/p99, drain time, and post-run checks. The
+   committed reference baseline for 200 req/s on local hardware is
+   [`docs/LOAD_TEST_BASELINE.md`](./docs/LOAD_TEST_BASELINE.md) and
+   [`docs/load-baseline.json`](./docs/load-baseline.json); re-run and update both
+   (with commit/date/environment) when changing the data path or thresholds.
+   Nightly CI runs the same 200 req/s profile and uploads `reports/load-*.json`.
 
 ---
 
@@ -396,6 +455,22 @@ curl -fsS http://localhost:4000/v1/webhook_events \
   -H "Authorization: Bearer $PAYFLOW_API_KEY"
 curl -fsS http://localhost:4000/v1/webhook_deliveries \
   -H "Authorization: Bearer $PAYFLOW_API_KEY"
+
+# Ops status (outbox lag, jobs, worker heartbeat, ledger, reconciliation)
+curl -fsS http://localhost:4000/v1/ops/status \
+  -H "Authorization: Bearer $PAYFLOW_API_KEY"
+
+# Run/read gateway-to-ledger reconciliation (report-only)
+curl -fsS -X POST http://localhost:4000/v1/reconciliation/runs \
+  -H "Authorization: Bearer $PAYFLOW_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"window_from":"2026-01-01T00:00:00.000Z","window_to":"2026-01-02T00:00:00.000Z"}'
+curl -fsS http://localhost:4000/v1/reconciliation/runs \
+  -H "Authorization: Bearer $PAYFLOW_API_KEY"
+
+# Prometheus metrics (only when PAYFLOW_METRICS_TOKEN is set; 404 otherwise)
+curl -fsS http://localhost:4000/metrics \
+  -H "Authorization: Bearer $PAYFLOW_METRICS_TOKEN"
 ```
 
 ```sql
@@ -427,7 +502,7 @@ select direction, sum(amount_minor) as total
 ## 10. Security and escalation notes
 
 - Treat the API key, `PAYFLOW_API_KEY_PEPPER`, `PAYFLOW_DEMO_RESET_TOKEN`, and
-  planned `PAYFLOW_METRICS_TOKEN` as secrets; never paste them into tickets or
+  `PAYFLOW_METRICS_TOKEN` as secrets; never paste them into tickets or
   screenshots. Redact payloads from evidence artifacts if they contain customer
   data.
 - Keep exactly **one** API instance with the mounted SQLite disk; do not run two
@@ -435,6 +510,6 @@ select direction, sum(amount_minor) as total
 - Escalate to the service owner for: unbalanced ledger, unexplained reconciliation
   mismatches after review, suspected data loss/corruption, or repeated dead
   webhook events after endpoint repair.
-- Post-incident: attach the relevant DB snapshot reference, timeline, metrics/
-  dashboard excerpt (planned), SQL/curl outputs, and failure-harness or k6 evidence
+- Post-incident: attach the relevant DB snapshot reference, timeline, `/ops` or
+  `/metrics` excerpt, SQL/curl outputs, and failure-harness or k6 evidence
   summary, then update this runbook with anything learned.

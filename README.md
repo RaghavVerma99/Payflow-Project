@@ -26,28 +26,32 @@ The seed creates sample merchants, activity, and a demo API key at `data/demo-ke
 - Immutable double-entry journals, balance-bounded payouts, dispute accounting
 - Tokenized payment methods; card numbers are never accepted or stored
 - Transactional webhook outbox, HMAC signatures, delivery history, retry
-- Operations console: overview, payments, refunds, ledger, treasury, methods, webhooks, API keys, reports, playground, architecture
+- Operations console: overview, payments, refunds, ledger, treasury, methods, webhooks, API keys, reports, playground, architecture, operations, runbook
 
-### Reliability proof (planned)
+### Reliability proof
 
-The next slice turns the existing ledger and outbox into evidence that survives
-failure. It is **planned, not yet implemented** — see
-[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md) for design,
-phases, and acceptance criteria, and [`RUNBOOK.md`](./RUNBOOK.md) for
-operational procedures.
+PayFlow ships evidence that the ledger and outbox survive load and failure; see
+[`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md) for the design
+and [`RUNBOOK.md`](./RUNBOOK.md) for operational procedures.
 
-- k6 load test at 200 requests/second recording p50, p95, and p99, with post-run
-  drain, trial-balance, and reconciliation checks
-- Failure injection harness: kill the worker mid-outbox, duplicate webhooks, and
-  database restart, asserting the ledger still balances
-- Gateway-to-ledger reconciliation job that reports mismatches without mutating
-  journals
-- Outbox lag metric on a small operations dashboard
-- Runbook page covering backlog, crash recovery, duplicate webhooks, database
-  restart, reconciliation mismatches, and load-test regressions
+- k6 load test at 200 requests/second recording p50, p95, and p99, plus drain,
+  dead-letter, ledger-integrity, and reconciliation checks (`npm run load:test`;
+  measured baseline in [`docs/LOAD_TEST_BASELINE.md`](./docs/LOAD_TEST_BASELINE.md))
+- Failure injection harness (`npm run test:failure`): kill the worker mid-outbox,
+  duplicate webhooks, database restart, and partial endpoint failure, asserting
+  the ledger still balances
+- Gateway-to-ledger reconciliation job (`POST /v1/reconciliation/runs`,
+  `npm run reconcile`, scheduled worker job) that reports mismatches without
+  mutating journals
+- Operations dashboard (`/ops`) backed by `GET /v1/ops/status` for outbox lag,
+  job counts, worker heartbeat, trial balance, and latest reconciliation, plus
+  optional token-guarded `GET /metrics` Prometheus text
+- Console runbook (`/runbook`) covering backlog, crash recovery, duplicate
+  webhooks, database restart, reconciliation mismatches, ledger imbalance, and
+  load-test regressions
 
 Existing timeout reconciliation (`reconcile_payment`, `reconcile_refund`,
-`reconcile_payout`) resolves `unknown` outcomes via `lookupSimulation`. The planned
+`reconcile_payout`) resolves `unknown` outcomes via `lookupSimulation`. The
 gateway-to-ledger reconciliation is a separate, report-only comparison.
 
 ## Useful commands
@@ -60,7 +64,16 @@ npm run typecheck  # Check API and console TypeScript
 npm test           # Run API and console tests
 npm run build      # Build both applications
 npm run verify     # Typecheck, tests, and production build
+npm run worker     # Start the standalone worker against PAYFLOW_DB_PATH
+npm run reconcile -- --from <iso> --to <iso> [--merchant <id>] [--grace <seconds>]
+npm run test:failure # Failure-injection harness (isolated temp DB, ~40s)
+npm run load:smoke # Short k6 sanity check (20 req/s × 5s, isolated temp DB)
+npm run load:test  # Full k6 profile (200 req/s × 60s, isolated temp DB)
 ```
+
+`load:test` and `load:smoke` require local `k6`. They create a temporary local
+SQLite database, start API and worker as separate processes, refuse external
+targets, and write JSON evidence to the git-ignored `reports/` directory.
 
 ## Configuration and demo mode
 
@@ -88,9 +101,8 @@ Full instructions, the environment matrix, reset workflow, and troubleshooting a
 ```text
 apps/api/  Fastify API, SQLite schema and migrations, worker, simulator
 apps/web/  React operations console
-docs/      Reliability blueprint and planning documents
-load/      k6 load profiles (planned; not yet present)
-scripts/   Operational/failure-injection scripts (planned; not yet present)
+docs/      Reliability blueprint and measured load baseline
+scripts/   Failure-injection harness and k6 load runner/profiles
 ```
 
 See [DEEP_DIVE.md](./DEEP_DIVE.md) for state machines, accounting rules, storage
@@ -98,9 +110,9 @@ details, and walkthroughs. For incidents, see [`RUNBOOK.md`](./RUNBOOK.md). For
 the reliability roadmap, see
 [`docs/RELIABILITY_BLUEPRINT.md`](./docs/RELIABILITY_BLUEPRINT.md).
 
-Commands: `npm run reconcile -- --from <iso> --to <iso> [--merchant <id>]` (implemented),
-`npm run test:failure` (implemented failure harness, isolated temp DB), and `npm run load:test`
-(implemented k6 runner; requires local `k6`, uses isolated temp DB, refuses non-local targets).
+Operations commands are listed under [Useful commands](#useful-commands) and
+[`RUNBOOK.md`](./RUNBOOK.md). Failure and load scripts only touch isolated local
+databases and never the shared Render demo or production.
 
 ## Scope
 
