@@ -78,12 +78,9 @@ async function main() {
   const rate = Number(arg("rate") ?? process.env.RATE ?? 200);
   const duration = arg("duration") ?? process.env.DURATION ?? "60s";
   const baseUrlArg = arg("base-url");
-  if (
-    baseUrlArg &&
-    !/^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(baseUrlArg)
-  ) {
+  if (baseUrlArg) {
     throw new Error(
-      "Refusing to run load test against non-local URL. Use an isolated local DB.",
+      "External --base-url mode is disabled. This runner uses an isolated local temp DB only.",
     );
   }
 
@@ -103,7 +100,7 @@ async function main() {
   const dir = mkdtempSync(join(tmpdir(), "payflow-load-"));
   const dbPath = join(dir, "payflow.db");
   const port = await freePort();
-  const baseUrl = baseUrlArg ?? `http://127.0.0.1:${port}`;
+  const baseUrl = `http://127.0.0.1:${port}`;
   const reportsDir = resolve(ROOT, "reports");
   mkdirSync(reportsDir, { recursive: true });
   const summaryPath = join(
@@ -118,7 +115,7 @@ async function main() {
   let api: ChildProcess | null = null;
   let worker: ChildProcess | null = null;
   try {
-    if (!baseUrlArg) {
+    {
       const env = {
         ...process.env,
         NODE_ENV: "test",
