@@ -297,6 +297,19 @@ export function disableEndpoint(
   return { ...endpoint, status: "disabled" };
 }
 
+export function enableEndpoint(
+  db: Db,
+  merchantId: string,
+  endpointId: string,
+): WebhookEndpointRow {
+  const endpoint = getEndpoint(db, merchantId, endpointId);
+  db.update(webhookEndpoints)
+    .set({ status: "active" })
+    .where(eq(webhookEndpoints.id, endpoint.id))
+    .run();
+  return { ...endpoint, status: "active" };
+}
+
 export function listEndpoints(
   db: Db,
   merchantId: string,
