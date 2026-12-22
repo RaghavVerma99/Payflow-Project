@@ -96,9 +96,13 @@ const RESOURCES = [
     endpoints: [
       "POST /v1/webhook_endpoints",
       "GET /v1/webhook_endpoints",
+      "PATCH /v1/webhook_endpoints/{id}",
       "POST /v1/webhook_endpoints/{id}/disable",
+      "POST /v1/webhook_endpoints/{id}/enable",
+      "POST /v1/webhook_endpoints/{id}/rotate-secret",
       "GET /v1/webhook_events",
       "GET /v1/webhook_events/{id}",
+      "POST /v1/webhook_events/{id}/redeliver",
       "GET /v1/webhook_deliveries",
     ],
   },
