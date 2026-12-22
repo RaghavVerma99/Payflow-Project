@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Copy, KeyRound, RefreshCw, Sparkles } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -65,16 +65,26 @@ export function NewPaymentDialog({
   const [amount, setAmount] = useState("120.00");
   const [customerId, setCustomerId] = useState("");
   const [description, setDescription] = useState("");
+  const [paymentMethodId, setPaymentMethodId] = useState("");
   const [scenario, setScenario] = useState<Scenario>("approve");
   const [idempotencyKey, setIdempotencyKey] = useState(makeIdempotencyKey);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const methodsQuery = useQuery({
+    queryKey: ["methods", "active"],
+    queryFn: () => api.paymentMethods({ limit: 100, status: "active" }),
+    enabled: open,
+    staleTime: 5000,
+  });
+  const methods = methodsQuery.data?.data ?? [];
 
   useEffect(() => {
     if (!open) return;
     setAmount("120.00");
     setCustomerId("");
     setDescription("");
+    setPaymentMethodId("");
     setScenario("approve");
     setIdempotencyKey(makeIdempotencyKey());
     setError(null);
@@ -99,6 +109,7 @@ export function NewPaymentDialog({
           amount_minor: amountMinor,
           customer_id: customerId.trim() || null,
           description: description.trim() || null,
+          payment_method_id: paymentMethodId || null,
           simulator_scenario: scenario,
         },
         idempotencyKey,
@@ -192,6 +203,33 @@ export function NewPaymentDialog({
                 placeholder="Order #1042"
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="payment-method">Payment method (optional)</Label>
+            <Select
+              id="payment-method"
+              value={paymentMethodId}
+              onChange={(event) => setPaymentMethodId(event.target.value)}
+              disabled={methodsQuery.isLoading}
+            >
+              <option value="">No instrument attached</option>
+              {methods.map((method) => (
+                <option key={method.id} value={method.id}>
+                  {method.label} ·{" "}
+                  {method.last4
+                    ? `•••• ${method.last4}`
+                    : method.network ?? method.type}
+                </option>
+              ))}
+            </Select>
+            <p className="text-[10px] text-muted-foreground">
+              {methodsQuery.isLoading
+                ? "Loading active instruments…"
+                : methods.length === 0
+                  ? "No active instruments yet. Register one under Methods."
+                  : "Only active tokenized instruments can be attached."}
+            </p>
           </div>
 
           <div className="space-y-1.5">
