@@ -25,6 +25,7 @@ import {
   listDeliveries,
   listEndpoints,
   listEvents,
+  redeliverEvent,
   rotateEndpointSecret,
   updateEndpoint,
 } from "../services/webhooks";
@@ -250,6 +251,33 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
       return serializeWebhookEvent(
         getEvent(app.db, request.merchant.id, request.params.id),
       );
+    },
+  );
+
+  app.post(
+    "/v1/webhook_events/:id/redeliver",
+    {
+      preHandler: [app.authenticate],
+      schema: {
+        operationId: "redeliverWebhookEvent",
+        tags: ["Webhooks"],
+        summary: "Redeliver a webhook event",
+        description:
+          "Resets the event to pending and enqueues a delivery attempt to every active endpoint.",
+        params: EndpointParams,
+        response: {
+          202: WebhookEventSchema,
+          ...ERROR_RESPONSES,
+        },
+      },
+    },
+    async (request, reply) => {
+      const { event } = redeliverEvent(
+        app.db,
+        request.merchant.id,
+        request.params.id,
+      );
+      return reply.code(202).send(serializeWebhookEvent(event));
     },
   );
 
