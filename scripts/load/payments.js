@@ -2,7 +2,7 @@ import http from "k6/http";
 import { check } from "k6";
 import { Counter } from "k6/metrics";
 
-const BASE_URL = __ENV.BASE_URL || "http://127.0.0.1:3001";
+const BASE_URL = __ENV.BASE_URL || "http://127.0.0.1:4000";
 const API_KEY = __ENV.API_KEY;
 if (!API_KEY) {
   throw new Error("API_KEY env var is required (merchant API key)");
