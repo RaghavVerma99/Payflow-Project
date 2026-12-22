@@ -3,6 +3,7 @@ import {
   BookOpen,
   CreditCard,
   ExternalLink,
+  FileBarChart2,
   KeyRound,
   Landmark,
   LayoutDashboard,
@@ -40,9 +41,9 @@ const NAV = [
   { to: "/treasury", label: "Treasury", icon: Landmark, index: "08" },
   { to: "/webhooks", label: "Webhooks", icon: Webhook, index: "09" },
   { to: "/api-keys", label: "API Keys", icon: KeyRound, index: "10" },
-  { to: "/ops", label: "Operations", icon: Activity, index: "11" },
-  { to: "/reconciliation", label: "Reconciliation", icon: Scale, index: "12" },
-  { to: "/runbook", label: "Runbook", icon: BookOpen, index: "13" },
+  { to: "/ops", label: "Operations", icon: Activity, index: "12" },
+  { to: "/reconciliation", label: "Reconciliation", icon: Scale, index: "13" },
+  { to: "/runbook", label: "Runbook", icon: BookOpen, index: "14" },
 ];
 
 const TITLES: Record<string, string> = {

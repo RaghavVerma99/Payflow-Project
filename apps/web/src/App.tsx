@@ -13,6 +13,7 @@ import { OverviewPage } from "./pages/overview";
 import { PaymentsPage } from "./pages/payments";
 import { PlaygroundPage } from "./pages/playground";
 import { RefundsPage } from "./pages/refunds";
+import { ReportsPage } from "./pages/reports";
 import { ReconciliationPage } from "./pages/reconciliation";
 import { RunbookPage } from "./pages/runbook";
 import { TreasuryPage } from "./pages/treasury";
@@ -57,6 +58,7 @@ function Console() {
           <Route path="payments" element={<PaymentsPage />} />
           <Route path="refunds" element={<RefundsPage />} />
           <Route path="ledger" element={<LedgerPage />} />
+          <Route path="reports" element={<ReportsPage />} />
           <Route path="methods" element={<MethodsPage />} />
           <Route path="treasury" element={<TreasuryPage />} />
           <Route path="webhooks" element={<WebhooksPage />} />
