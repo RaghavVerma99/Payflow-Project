@@ -11,6 +11,7 @@ import {
   Menu,
   Moon,
   RotateCcw,
+  Scale,
   Sun,
   Terminal,
   Wallet,
@@ -40,7 +41,8 @@ const NAV = [
   { to: "/webhooks", label: "Webhooks", icon: Webhook, index: "09" },
   { to: "/api-keys", label: "API Keys", icon: KeyRound, index: "10" },
   { to: "/ops", label: "Operations", icon: Activity, index: "11" },
-  { to: "/runbook", label: "Runbook", icon: BookOpen, index: "12" },
+  { to: "/reconciliation", label: "Reconciliation", icon: Scale, index: "12" },
+  { to: "/runbook", label: "Runbook", icon: BookOpen, index: "13" },
 ];
 
 const TITLES: Record<string, string> = {
@@ -55,6 +57,7 @@ const TITLES: Record<string, string> = {
   "/webhooks": "Webhooks",
   "/api-keys": "API Keys",
   "/ops": "Operations",
+  "/reconciliation": "Reconciliation",
   "/runbook": "Runbook",
 };
 
