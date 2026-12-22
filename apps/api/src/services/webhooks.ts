@@ -56,18 +56,13 @@ export function emitWebhookEvent(
   return id;
 }
 
-export function createEndpoint(
-  db: Db,
-  input: {
-    merchantId: string;
-    url: string;
-    description?: string | null;
-    allowPrivateHosts?: boolean;
-  },
-): { endpoint: WebhookEndpointRow; secret: string } {
+function normalizeWebhookUrl(
+  rawUrl: string,
+  allowPrivateHosts?: boolean,
+): string {
   let parsed: URL;
   try {
-    parsed = new URL(input.url);
+    parsed = new URL(rawUrl);
   } catch {
     throw errors.invalidWebhookUrl("Webhook url must be a valid URL.");
   }
@@ -80,17 +75,30 @@ export function createEndpoint(
     throw errors.invalidWebhookUrl("Webhook url must not include credentials.");
   }
 
-  if (input.allowPrivateHosts === false && isPrivateHost(parsed.hostname)) {
+  if (allowPrivateHosts === false && isPrivateHost(parsed.hostname)) {
     throw errors.invalidWebhookUrl(
       "Webhook url must not target a private or loopback address.",
     );
   }
 
+  return parsed.toString();
+}
+
+export function createEndpoint(
+  db: Db,
+  input: {
+    merchantId: string;
+    url: string;
+    description?: string | null;
+    allowPrivateHosts?: boolean;
+  },
+): { endpoint: WebhookEndpointRow; secret: string } {
+  const url = normalizeWebhookUrl(input.url, input.allowPrivateHosts);
   const secret = `whsec_${randomBytes(24).toString("base64url")}`;
   const endpoint: WebhookEndpointRow = {
     id: newId("whe"),
     merchantId: input.merchantId,
-    url: parsed.toString(),
+    url,
     secret,
     description: input.description ?? null,
     status: "active",
