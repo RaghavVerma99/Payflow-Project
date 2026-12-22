@@ -409,6 +409,11 @@ export function listDeliveries(
   merchantId: string,
   limit: number,
   cursor?: string | null,
+  filters?: {
+    eventId?: string | null;
+    endpointId?: string | null;
+    status?: string | null;
+  },
 ): Page<WebhookDeliveryRow> {
   const anchor = cursor ? decodeCursor(cursor) : null;
 
@@ -418,6 +423,15 @@ export function listDeliveries(
     .where(
       and(
         eq(webhookDeliveries.merchantId, merchantId),
+        filters?.eventId
+          ? eq(webhookDeliveries.eventId, filters.eventId)
+          : undefined,
+        filters?.endpointId
+          ? eq(webhookDeliveries.endpointId, filters.endpointId)
+          : undefined,
+        filters?.status
+          ? eq(webhookDeliveries.status, filters.status)
+          : undefined,
         anchor
           ? or(
               lt(webhookDeliveries.createdAt, anchor.createdAt),

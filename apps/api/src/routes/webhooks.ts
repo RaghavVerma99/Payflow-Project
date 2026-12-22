@@ -7,7 +7,7 @@ import { nowIso } from "../domain";
 import {
   CreateWebhookEndpointBody,
   EndpointParams,
-  ListPaymentsQuery,
+  ListWebhookDeliveriesQuery,
   ListWebhookEventQuery,
   UpdateWebhookEndpointBody,
   WebhookDeliveryListSchema,
@@ -289,7 +289,7 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
         operationId: "listWebhookDeliveries",
         tags: ["Webhooks"],
         summary: "List webhook delivery attempts",
-        querystring: ListPaymentsQuery(
+        querystring: ListWebhookDeliveriesQuery(
           app.config.defaultPageSize,
           app.config.maxPageSize,
         ),
@@ -305,6 +305,11 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
         request.merchant.id,
         request.query.limit,
         request.query.cursor ?? null,
+        {
+          eventId: request.query.event_id ?? null,
+          endpointId: request.query.endpoint_id ?? null,
+          status: request.query.status ?? null,
+        },
       );
       return {
         data: page.data.map(serializeWebhookDelivery),
