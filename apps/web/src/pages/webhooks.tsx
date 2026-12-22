@@ -6,6 +6,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Rss,
   Send,
   Webhook,
@@ -265,6 +266,26 @@ export function WebhooksPage() {
     },
   });
 
+  const rotateMutation = useMutation({
+    mutationFn: (id: string) => api.rotateWebhookEndpointSecret(id),
+    onSuccess: async (endpoint) => {
+      toast.success("Signing secret rotated", { description: endpoint.url });
+      setCreated({
+        id: endpoint.id,
+        url: endpoint.url,
+        secret: endpoint.secret,
+      });
+      await queryClient.invalidateQueries({ queryKey: ["webhook-endpoints"] });
+    },
+    onError: (caught) => {
+      toast.error(
+        caught instanceof Error
+          ? caught.message
+          : "Could not rotate the signing secret.",
+      );
+    },
+  });
+
   const openEdit = (endpoint: WebhookEndpoint) => {
     setEditing(endpoint);
     setEditUrl(endpoint.url);
@@ -499,6 +520,25 @@ export function WebhooksPage() {
                       >
                         <Pencil className="size-3.5" />
                         <span className="hidden lg:inline">Edit</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="opacity-70 transition-opacity hover:opacity-100"
+                        disabled={rotateMutation.isPending}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              "Rotate the signing secret? Deliveries will be signed with the new secret immediately.",
+                            )
+                          ) {
+                            void rotateMutation.mutate(endpoint.id);
+                          }
+                        }}
+                        title="Rotate the signing secret"
+                      >
+                        <RotateCcw className="size-3.5" />
+                        <span className="hidden lg:inline">Rotate</span>
                       </Button>
                       {endpoint.status === "active" ? (
                         <Button
