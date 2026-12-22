@@ -301,11 +301,16 @@ export function PaymentDetailDialog({
 
         {payment ? (
           <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
               <Meta
                 label="Customer"
                 value={payment.customer_id ?? "—"}
                 mono={Boolean(payment.customer_id)}
+              />
+              <Meta
+                label="Method"
+                value={payment.payment_method_id ?? "—"}
+                mono={Boolean(payment.payment_method_id)}
               />
               <Meta label="Created" value={formatDate(payment.created_at)} />
               <Meta
