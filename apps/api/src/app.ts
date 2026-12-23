@@ -55,7 +55,23 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
     logger:
       config.logLevel === "silent"
         ? false
-        : { level: config.logLevel, name: "payflow" },
+        : {
+            level: config.logLevel,
+            name: "payflow",
+            redact: {
+              paths: [
+                "req.headers.authorization",
+                "req.headers.x-demo-reset-token",
+                "req.headers.cookie",
+                "headers.authorization",
+                "headers.x-demo-reset-token",
+                "headers.cookie",
+                "body.secret",
+                "body.api_key",
+              ],
+              censor: "[REDACTED]",
+            },
+          },
     genReqId: (request) =>
       (request.headers["x-request-id"] as string | undefined) ?? newId("req"),
     requestIdHeader: "x-request-id",

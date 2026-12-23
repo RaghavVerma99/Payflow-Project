@@ -211,8 +211,16 @@ export function claimNextJob(
   );
 }
 
-export function completeJob(db: Db, jobId: string): void {
-  db.update(jobs)
+export function completeJob(db: Db, jobId: string, workerId?: string): boolean {
+  const where = workerId
+    ? and(
+        eq(jobs.id, jobId),
+        eq(jobs.status, "running"),
+        eq(jobs.claimedBy, workerId),
+      )
+    : eq(jobs.id, jobId);
+  const result = db
+    .update(jobs)
     .set({
       status: "succeeded",
       claimedBy: null,
@@ -220,28 +228,41 @@ export function completeJob(db: Db, jobId: string): void {
       lastError: null,
       updatedAt: nowIso(),
     })
-    .where(eq(jobs.id, jobId))
+    .where(where)
     .run();
+  return result.changes === 1;
 }
 
-export type JobFailure = "retry" | "dead";
+export type JobFailure = "retry" | "dead" | "stale";
 
 export function failJob(
   db: Db,
   jobId: string,
   error: unknown,
   maxAttemptsFallback = 5,
+  workerId?: string,
 ): JobFailure {
   const job = db.select().from(jobs).where(eq(jobs.id, jobId)).get();
   if (!job) return "dead";
+  if (workerId && (job.status !== "running" || job.claimedBy !== workerId)) {
+    return "stale";
+  }
 
   const message =
     error instanceof Error ? error.message : String(error ?? "unknown error");
   const now = nowIso();
   const maxAttempts = job.maxAttempts ?? maxAttemptsFallback;
+  const ownerWhere = workerId
+    ? and(
+        eq(jobs.id, jobId),
+        eq(jobs.status, "running"),
+        eq(jobs.claimedBy, workerId),
+      )
+    : eq(jobs.id, jobId);
 
   if (job.attempts >= maxAttempts) {
-    db.update(jobs)
+    const result = db
+      .update(jobs)
       .set({
         status: "dead",
         claimedBy: null,
@@ -249,13 +270,14 @@ export function failJob(
         lastError: message,
         updatedAt: now,
       })
-      .where(eq(jobs.id, jobId))
+      .where(ownerWhere)
       .run();
-    return "dead";
+    return result.changes === 1 ? "dead" : "stale";
   }
 
   const backoff = backoffSeconds(job.attempts);
-  db.update(jobs)
+  const result = db
+    .update(jobs)
     .set({
       status: "retrying",
       claimedBy: null,
@@ -264,9 +286,9 @@ export function failJob(
       nextRunAt: addSeconds(now, backoff),
       updatedAt: now,
     })
-    .where(eq(jobs.id, jobId))
+    .where(ownerWhere)
     .run();
-  return "retry";
+  return result.changes === 1 ? "retry" : "stale";
 }
 
 export function jobStatusCounts(db: Db): Record<string, number> {

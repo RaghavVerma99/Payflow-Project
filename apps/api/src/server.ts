@@ -18,7 +18,11 @@ async function shutdown(signal: string): Promise<void> {
   if (closing) return;
   closing = true;
   app.log.info({ signal }, "shutdown.start");
-  worker?.stop();
+  try {
+    await worker?.stop(5000);
+  } catch (error) {
+    app.log.error({ err: error }, "shutdown.worker_error");
+  }
   try {
     await app.close();
   } catch (error) {

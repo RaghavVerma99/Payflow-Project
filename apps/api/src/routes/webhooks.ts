@@ -64,11 +64,13 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
         merchantId: request.merchant.id,
         url: request.body.url,
         description: request.body.description ?? null,
-        allowPrivateHosts:
-          app.config.demoMode || app.config.env !== "production",
+        // Private/loopback targets are only for local dev/test. Demo mode is a
+        // public production deployment and must not become an SSRF relay.
+        allowPrivateHosts: app.config.env !== "production",
       });
 
       return reply
+        .header("cache-control", "no-store")
         .code(201)
         .send({ ...serializeWebhookEndpoint(endpoint), secret });
     },
@@ -120,8 +122,7 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
         updateEndpoint(app.db, request.merchant.id, request.params.id, {
           url: request.body.url,
           description: request.body.description,
-          allowPrivateHosts:
-            app.config.demoMode || app.config.env !== "production",
+          allowPrivateHosts: app.config.env !== "production",
         }),
       );
     },
@@ -188,13 +189,15 @@ export const webhookRoutes: FastifyPluginAsyncZod = async (app) => {
         },
       },
     },
-    async (request) => {
+    async (request, reply) => {
       const { endpoint, secret } = rotateEndpointSecret(
         app.db,
         request.merchant.id,
         request.params.id,
       );
-      return { ...serializeWebhookEndpoint(endpoint), secret };
+      return reply
+        .header("cache-control", "no-store")
+        .send({ ...serializeWebhookEndpoint(endpoint), secret });
     },
   );
 

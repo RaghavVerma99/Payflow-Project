@@ -122,7 +122,10 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
         request.body.name ?? null,
       );
 
-      return reply.code(201).send({ ...key, secret });
+      return reply
+        .header("cache-control", "no-store")
+        .code(201)
+        .send({ ...key, secret });
     },
   );
 

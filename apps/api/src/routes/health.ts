@@ -48,7 +48,7 @@ export const healthRoutes: FastifyPluginAsyncZod = async (app) => {
         response: { 200: DemoSessionSchema },
       },
     },
-    async () => {
+    async (_request, reply) => {
       if (app.config.env !== "dev" && !app.config.demoMode) {
         throw errors.notFound("Demo session");
       }
@@ -59,11 +59,11 @@ export const healthRoutes: FastifyPluginAsyncZod = async (app) => {
         app.config.apiKeyPepper,
       );
 
-      return {
+      return reply.header("cache-control", "no-store").send({
         api_key: session.apiKey,
         merchant: session.merchant,
         environment: app.config.env,
-      };
+      });
     },
   );
 };

@@ -96,17 +96,37 @@ export async function runOnce(ctx: WorkerContext): Promise<boolean> {
 
   try {
     await executeJob(ctx, job);
-    completeJob(ctx.db, job.id);
-    ctx.logger?.info({ job_id: job.id, kind: job.kind }, "worker.completed");
+    const completed = completeJob(ctx.db, job.id, ctx.workerId);
+    if (completed) {
+      ctx.logger?.info({ job_id: job.id, kind: job.kind }, "worker.completed");
+    } else {
+      ctx.logger?.info(
+        { job_id: job.id, kind: job.kind },
+        "worker.stale_on_complete",
+      );
+    }
   } catch (error) {
-    const outcome = failJob(ctx.db, job.id, error, ctx.config.maxJobAttempts);
+    const outcome = failJob(
+      ctx.db,
+      job.id,
+      error,
+      ctx.config.maxJobAttempts,
+      ctx.workerId,
+    );
     if (outcome === "dead") {
       markJobDead(ctx, job);
     }
-    ctx.logger?.error(
-      { job_id: job.id, kind: job.kind, outcome, err: String(error) },
-      "worker.failed",
-    );
+    if (outcome !== "stale") {
+      ctx.logger?.error(
+        { job_id: job.id, kind: job.kind, outcome, err: String(error) },
+        "worker.failed",
+      );
+    } else {
+      ctx.logger?.info(
+        { job_id: job.id, kind: job.kind },
+        "worker.stale_on_fail",
+      );
+    }
   }
 
   return true;
@@ -740,7 +760,7 @@ function enqueueScheduledReconciliation(ctx: WorkerContext): void {
 export function startWorker(
   ctx: WorkerContext,
   options: { pollMs?: number; maxJobsPerTick?: number } = {},
-): { stop: () => void } {
+): { stop: (timeoutMs?: number) => Promise<void> } {
   const pollMs = options.pollMs ?? ctx.config.workerPollMs;
   const maxJobsPerTick =
     options.maxJobsPerTick ?? ctx.config.workerMaxJobsPerTick;
@@ -748,6 +768,7 @@ export function startWorker(
   let timer: NodeJS.Timeout | null = null;
   let reconcileTimer: NodeJS.Timeout | null = null;
   let reconcileStartupTimer: NodeJS.Timeout | null = null;
+  let inFlight: Promise<void> | null = null;
 
   const heartbeat = () => {
     try {
@@ -760,11 +781,12 @@ export function startWorker(
   const tick = () => {
     if (stopped) return;
     heartbeat();
-    void runDrain(ctx, maxJobsPerTick)
+    inFlight = runDrain(ctx, maxJobsPerTick)
       .catch((error) => {
         ctx.logger?.error({ err: String(error) }, "worker.tick_failed");
       })
       .finally(() => {
+        inFlight = null;
         if (!stopped) {
           timer = setTimeout(tick, pollMs);
         }
@@ -793,11 +815,17 @@ export function startWorker(
   }
 
   return {
-    stop: () => {
+    stop: async (timeoutMs = 5000) => {
       stopped = true;
       if (timer) clearTimeout(timer);
       if (reconcileTimer) clearInterval(reconcileTimer);
       if (reconcileStartupTimer) clearTimeout(reconcileStartupTimer);
+      if (inFlight) {
+        await Promise.race([
+          inFlight,
+          new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+        ]);
+      }
     },
   };
 }
@@ -1043,7 +1071,7 @@ async function deliverWebhook(
       attempt,
       4000,
       ctx.config.env !== "production",
-      ctx.config.demoMode,
+      false,
     );
     recordDelivery(ctx.db, { event, attempt, result });
 

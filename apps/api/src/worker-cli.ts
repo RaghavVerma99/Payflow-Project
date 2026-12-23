@@ -38,9 +38,14 @@ const shutdown = (signal: string) => {
   if (closing) return;
   closing = true;
   console.log(`payflow-worker stopping (${signal})`);
-  worker.stop();
-  handle.close();
-  process.exit(0);
+  void (async () => {
+    try {
+      await worker.stop(5000);
+    } finally {
+      handle.close();
+      process.exit(0);
+    }
+  })();
 };
 
 process.on("SIGINT", () => shutdown("SIGINT"));

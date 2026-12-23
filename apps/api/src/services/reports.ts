@@ -7,17 +7,35 @@ const SUCCESSFUL = ["succeeded", "partially_refunded", "refunded"] as const;
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
+function assertRealDateOnly(value: string): void {
+  const [y, m, d] = value.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== m - 1 ||
+    dt.getUTCDate() !== d
+  ) {
+    throw errors.invalid("date must be a valid calendar date (YYYY-MM-DD).");
+  }
+}
+
 export function normalizeWindow(
   from: string,
   to: string,
 ): { from: string; to: string } {
-  const start = DATE_ONLY.test(from) ? `${from}T00:00:00.000Z` : from;
-  const end = DATE_ONLY.test(to) ? `${to}T23:59:59.999Z` : to;
+  if (DATE_ONLY.test(from)) assertRealDateOnly(from);
+  if (DATE_ONLY.test(to)) assertRealDateOnly(to);
+  const startRaw = DATE_ONLY.test(from) ? `${from}T00:00:00.000Z` : from;
+  const endRaw = DATE_ONLY.test(to) ? `${to}T23:59:59.999Z` : to;
+  const startMs = Date.parse(startRaw);
+  const endMs = Date.parse(endRaw);
 
-  if (Number.isNaN(Date.parse(start)) || Number.isNaN(Date.parse(end))) {
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
     throw errors.invalid("from and to must be dates or ISO timestamps.");
   }
-  if (Date.parse(start) > Date.parse(end)) {
+  const start = new Date(startMs).toISOString();
+  const end = new Date(endMs).toISOString();
+  if (startMs > endMs) {
     throw errors.invalid("from must not be later than to.");
   }
 
@@ -49,6 +67,8 @@ export interface PaymentReport {
   rows: PaymentReportRow[];
 }
 
+const MAX_REPORT_ROWS = 10_000;
+
 export function paymentReport(
   db: Db,
   merchantId: string,
@@ -66,6 +86,7 @@ export function paymentReport(
       ),
     )
     .orderBy(payments.createdAt)
+    .limit(MAX_REPORT_ROWS)
     .all();
 
   let gross = 0;
@@ -147,8 +168,10 @@ export function paymentReportCsv(report: PaymentReport): string {
 }
 
 function csvCell(value: string): string {
-  if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
-  return value;
+  // Neutralize spreadsheet formula injection when CSV is opened in Excel/Sheets.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (/[",\n]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
+  return safe;
 }
 
 export interface SettlementReport {
@@ -169,6 +192,10 @@ export function settlementReport(
   merchantId: string,
   date: string,
 ): SettlementReport {
+  if (!DATE_ONLY.test(date)) {
+    throw errors.invalid("date must be YYYY-MM-DD.");
+  }
+  assertRealDateOnly(date);
   const dayStart = `${date}T00:00:00.000Z`;
   const dayEnd = `${date}T23:59:59.999Z`;
 
