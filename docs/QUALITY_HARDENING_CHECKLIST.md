@@ -31,18 +31,18 @@ boundaries around demo mode/SSRF, and worker/shutdown concurrency.
 
 ### Scorecard
 
-| Area | State | Summary |
-| --- | --- | --- |
-| Architecture & domain design | **Strong** | Clear service boundaries, double-entry ledger, transactional outbox, durable jobs, idempotency, migrations. |
-| Reliability evidence | **Strong** | Failure harness, load baseline, reconciliation, runbook, metrics, ops dashboard. |
-| Type safety & validation | **Partial** | Strict TS and Zod on API routes, but weak response/date schemas, duplicated web types, many `any` in scripts, scripts not typechecked. |
-| API test depth | **Partial–Strong** | Broad happy/error-path coverage across domains, but one 2,014-line `app.test.ts`, thin unit tests, no coverage gate. |
-| Web test depth | **Weak** | Only 3 tiny test files (`status`, `api`, `runbook`); ~18 pages and most components are untested. |
-| Security hardening | **Partial** | Good auth hashing, timing-safe compares, SSRF-aware webhook delivery, production config guards; gaps in CSP, demo-mode SSRF/loopback, reset scope, report/CSV handling, rate-limit/proxy assumptions. |
-| Concurrency & lifecycle | **Partial** | Lease-based jobs and immediate transactions, but no job fencing, no graceful worker drain on shutdown, stale-heartbeat risk during long drains. |
-| Code quality & structure | **Partial** | Readable code, but several 600–1,000+ line files, `tx as unknown as Db` casts, duplicated route mappers, no linter. |
-| CI/CD & supply chain | **Partial** | Format/typecheck/test/failure/build in CI; missing lint, coverage, security/dependency scan, Docker build/smoke, action SHA pinning, k6 checksum. |
-| Docs | **Strong** | README, DEEP_DIVE, DEPLOYMENT, RUNBOOK, reliability blueprint, load baseline are aligned and detailed. |
+| Area                         | State            | Summary                                                                                                                                                                                  |
+| ---------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Architecture & domain design | **Strong**       | Clear service boundaries, double-entry ledger, transactional outbox, durable jobs, idempotency, migrations.                                                                             |
+| Reliability evidence         | **Strong**       | Failure harness, load baseline, reconciliation, runbook, metrics, ops dashboard.                                                                                                         |
+| Type safety & validation     | **Partial**      | Strict TS and Zod on API routes, but weak response/date schemas, duplicated web types, many `any` in scripts, scripts not typechecked.                                                  |
+| API test depth               | **Partial–Strong** | Broad happy/error-path coverage across domains, but one 2,014-line `app.test.ts`, thin unit tests, no coverage gate.                                                                  |
+| Web test depth               | **Weak**         | Only 3 tiny test files (`status`, `api`, `runbook`); ~18 pages and most components are untested.                                                                                         |
+| Security hardening           | **Partial**      | Good auth hashing, timing-safe compares, SSRF-aware webhook delivery, production config guards; gaps in CSP, demo-mode SSRF/loopback, reset scope, report/CSV handling, rate-limit/proxy assumptions. |
+| Concurrency & lifecycle      | **Partial**      | Lease-based jobs and immediate transactions, but no job fencing, no graceful worker drain on shutdown, stale-heartbeat risk during long drains.                                          |
+| Code quality & structure     | **Partial**      | Readable code, but several 600–1,000+ line files, `tx as unknown as Db` casts, duplicated route mappers, no linter.                                                                     |
+| CI/CD & supply chain         | **Partial**      | Format/typecheck/test/failure/build in CI; missing lint, coverage, security/dependency scan, Docker build/smoke, action SHA pinning, k6 checksum.                                        |
+| Docs                         | **Strong**       | README, DEEP_DIVE, DEPLOYMENT, RUNBOOK, reliability blueprint, load baseline are aligned and detailed.                                                                                   |
 
 ## Key findings
 
