@@ -245,7 +245,11 @@ export function LedgerPage() {
                     </div>
                     {journal.entries.map((entry) => (
                       <div
-                        key={entry.id}
+                        key={
+                          entry.account_code +
+                          entry.direction +
+                          entry.amount_minor
+                        }
                         className="grid grid-cols-[1fr_92px_92px] border-t border-border/50 px-3.5 py-2 text-[11px] first:border-t-0"
                       >
                         <div className="min-w-0">

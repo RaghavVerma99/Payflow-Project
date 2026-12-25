@@ -1,4 +1,4 @@
-import {
+﻿import {
   Activity,
   BookOpen,
   CreditCard,
@@ -25,8 +25,6 @@ import { Toaster } from "sonner";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import { cn } from "../lib/utils";
-import { CommandPalette } from "./command-palette";
-import { LiveClock } from "./motion";
 import { SystemStrip } from "./system-strip";
 import { Button } from "./ui";
 
@@ -35,15 +33,8 @@ const NAV = [
   { to: "/payments", label: "Payments", icon: CreditCard, index: "02" },
   { to: "/refunds", label: "Refunds", icon: RotateCcw, index: "03" },
   { to: "/ledger", label: "Ledger", icon: BookOpen, index: "04" },
-  { to: "/playground", label: "Playground", icon: Terminal, index: "05" },
-  { to: "/guide", label: "Architecture", icon: Layers, index: "06" },
-  { to: "/methods", label: "Methods", icon: Wallet, index: "07" },
-  { to: "/treasury", label: "Treasury", icon: Landmark, index: "08" },
   { to: "/webhooks", label: "Webhooks", icon: Webhook, index: "09" },
   { to: "/api-keys", label: "API Keys", icon: KeyRound, index: "10" },
-  { to: "/ops", label: "Operations", icon: Activity, index: "12" },
-  { to: "/reconciliation", label: "Reconciliation", icon: Scale, index: "13" },
-  { to: "/runbook", label: "Runbook", icon: BookOpen, index: "14" },
 ];
 
 const TITLES: Record<string, string> = {
@@ -51,15 +42,8 @@ const TITLES: Record<string, string> = {
   "/payments": "Payments",
   "/refunds": "Refunds",
   "/ledger": "Ledger",
-  "/playground": "API Playground",
-  "/guide": "Architecture",
-  "/methods": "Payment Methods",
-  "/treasury": "Treasury",
   "/webhooks": "Webhooks",
   "/api-keys": "API Keys",
-  "/ops": "Operations",
-  "/reconciliation": "Reconciliation",
-  "/runbook": "Runbook",
 };
 
 export function Logo({ compact = false }: { compact?: boolean }) {
@@ -333,7 +317,6 @@ export function AppShell() {
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-50" />
               <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
             </span>
-            <LiveClock className="text-[9px] font-semibold tracking-[0.09em] text-muted-foreground" />
           </div>
 
           <div className="pill-gloss hidden items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/[0.08] px-3 py-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.1em] text-amber-800 dark:text-amber-300 sm:flex">
@@ -368,7 +351,7 @@ export function AppShell() {
           </Button>
 
           <kbd className="hidden items-center gap-1 rounded-full border border-border bg-muted/50 px-3 py-1.5 font-mono text-[9px] text-muted-foreground/80 lg:inline-flex">
-            <span>⌘</span>K
+            <span>âŒ˜</span>K
           </kbd>
         </header>
 
@@ -382,7 +365,7 @@ export function AppShell() {
 
         <footer className="mx-auto flex w-full max-w-[1480px] flex-col gap-3 border-t border-border/60 px-4 py-6 text-[10px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-9">
           <p className="display-soft text-[13px] italic text-muted-foreground">
-            PayFlow — imaginary money, rigorously accounted for.
+            PayFlow â€” imaginary money, rigorously accounted for.
           </p>
           <div className="flex items-center gap-4 font-mono text-[9px] uppercase tracking-[0.12em]">
             <a
@@ -405,7 +388,6 @@ export function AppShell() {
           </div>
         </footer>
       </div>
-      <CommandPalette />
 
       <Toaster
         theme={theme}

@@ -1,4 +1,4 @@
-import {
+﻿import {
   createContext,
   useCallback,
   useContext,
@@ -15,7 +15,6 @@ interface AuthContextValue {
   merchant: Merchant | null;
   loading: boolean;
   login: (key: string) => Promise<void>;
-  demoLogin: () => Promise<void>;
   logout: () => void;
 }
 
@@ -28,12 +27,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     const stored = localStorage.getItem(STORAGE_KEY);
-
     if (!stored) {
       setLoading(false);
       return;
     }
-
     setApiKey(stored);
     api
       .me()
@@ -50,7 +47,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
-
     return () => {
       cancelled = true;
     };
@@ -59,7 +55,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (raw: string) => {
     const key = raw.trim();
     if (!key) throw new Error("Paste an API key to continue.");
-
     setApiKey(key);
     try {
       const me = await api.me();
@@ -71,11 +66,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const demoLogin = useCallback(async () => {
-    const session = await api.demoSession();
-    await login(session.api_key);
-  }, [login]);
-
   const logout = useCallback(() => {
     localStorage.removeItem(STORAGE_KEY);
     setApiKey(null);
@@ -83,10 +73,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ merchant, loading, login, demoLogin, logout }),
-    [merchant, loading, login, demoLogin, logout],
+    () => ({ merchant, loading, login, logout }),
+    [merchant, loading, login, logout],
   );
-
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

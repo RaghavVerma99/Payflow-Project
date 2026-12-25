@@ -486,3 +486,14 @@ export function Tabs({
     </div>
   );
 }
+
+export function ErrorBox({ error }: { error: unknown }) {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+      {message}
+    </div>
+  );
+}
+export const Th = TableHead;
+export const Td = TableCell;
