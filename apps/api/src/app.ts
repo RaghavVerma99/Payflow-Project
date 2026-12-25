@@ -1,4 +1,4 @@
-import cors from "@fastify/cors";
+﻿import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
@@ -23,19 +23,13 @@ import { loadConfig, type AppConfig } from "./config";
 import { createDb } from "./db";
 import { AppError, errors, newId } from "./domain";
 import type { MerchantContext } from "./types";
-import { demoRoutes } from "./routes/demo";
 import { healthRoutes } from "./routes/health";
 import { metaRoutes } from "./routes/meta";
-import { methodRoutes } from "./routes/methods";
-import { opsRoutes } from "./routes/ops";
 import { paymentRoutes } from "./routes/payments";
-import { reconciliationRoutes } from "./routes/reconciliation";
 import { platformRoutes } from "./routes/platform";
 import { readRoutes } from "./routes/read";
 import { refundRoutes } from "./routes/refunds";
-import { treasuryRoutes } from "./routes/treasury";
 import { webhookRoutes } from "./routes/webhooks";
-import { applyOpenApiExamples } from "./openapi-examples";
 import { resolveApiKey } from "./services/auth";
 import { API_DESCRIPTION, API_TAGS, API_TITLE, API_VERSION } from "./version";
 import { touchApiKey } from "./services/api-keys";
@@ -61,10 +55,8 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
             redact: {
               paths: [
                 "req.headers.authorization",
-                "req.headers.x-demo-reset-token",
                 "req.headers.cookie",
                 "headers.authorization",
-                "headers.x-demo-reset-token",
                 "headers.cookie",
                 "body.secret",
                 "body.api_key",
@@ -217,11 +209,7 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
       },
       security: [{ bearerAuth: [] }],
     },
-    transform: (input) => {
-      const transformed = jsonSchemaTransform(input);
-      const schema = transformed?.schema ?? input.schema;
-      return { ...transformed, schema: applyOpenApiExamples(schema) };
-    },
+    transform: jsonSchemaTransform,
   });
   void app.register(swaggerUi, {
     routePrefix: "/docs",
@@ -234,16 +222,11 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
   });
 
   void app.register(healthRoutes);
-  void app.register(demoRoutes);
   void app.register(metaRoutes);
   void app.register(paymentRoutes);
   void app.register(refundRoutes);
-  void app.register(methodRoutes);
-  void app.register(treasuryRoutes);
   void app.register(webhookRoutes);
   void app.register(platformRoutes);
-  void app.register(opsRoutes);
-  void app.register(reconciliationRoutes);
   void app.register(readRoutes);
 
   const serveStatic = options.serveStatic ?? config.env !== "test";
@@ -264,10 +247,8 @@ export function createApp(options: CreateAppOptions = {}): FastifyInstance {
     const isApi =
       url.startsWith("/v1") ||
       url.startsWith("/health") ||
-      url.startsWith("/metrics") ||
       url.startsWith("/docs") ||
-      url.startsWith("/openapi") ||
-      url.startsWith("/_sink");
+      url.startsWith("/openapi");
 
     if (!isApi && hasWebBuild) {
       return reply.sendFile("index.html");

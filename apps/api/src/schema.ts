@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+﻿import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const merchants = sqliteTable("merchants", {
   id: text("id").primaryKey(),
@@ -18,19 +18,6 @@ export const apiKeys = sqliteTable("api_keys", {
   createdAt: text("created_at").notNull(),
 });
 
-export const paymentMethods = sqliteTable("payment_methods", {
-  id: text("id").primaryKey(),
-  merchantId: text("merchant_id").notNull(),
-  type: text("type").notNull(),
-  label: text("label").notNull(),
-  last4: text("last4"),
-  network: text("network"),
-  expiryMonth: integer("expiry_month"),
-  expiryYear: integer("expiry_year"),
-  status: text("status").notNull().default("active"),
-  createdAt: text("created_at").notNull(),
-});
-
 export const payments = sqliteTable("payments", {
   id: text("id").primaryKey(),
   merchantId: text("merchant_id").notNull(),
@@ -39,7 +26,6 @@ export const payments = sqliteTable("payments", {
   status: text("status").notNull().default("created"),
   customerId: text("customer_id"),
   description: text("description"),
-  paymentMethodId: text("payment_method_id"),
   failureCode: text("failure_code"),
   refundedMinor: integer("refunded_minor").notNull().default(0),
   refundReservedMinor: integer("refund_reserved_minor").notNull().default(0),
@@ -186,103 +172,17 @@ export const webhookDeliveries = sqliteTable("webhook_deliveries", {
   createdAt: text("created_at").notNull(),
 });
 
-export const payouts = sqliteTable("payouts", {
-  id: text("id").primaryKey(),
-  merchantId: text("merchant_id").notNull(),
-  amountMinor: integer("amount_minor").notNull(),
-  currency: text("currency").notNull().default("INR"),
-  destination: text("destination").notNull(),
-  status: text("status").notNull().default("pending"),
-  failureCode: text("failure_code"),
-  processorReference: text("processor_reference"),
-  requiresAttention: integer("requires_attention", { mode: "boolean" })
-    .notNull()
-    .default(false),
-  attentionReason: text("attention_reason"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-});
-
-export const disputes = sqliteTable("disputes", {
-  id: text("id").primaryKey(),
-  paymentId: text("payment_id").notNull(),
-  merchantId: text("merchant_id").notNull(),
-  amountMinor: integer("amount_minor").notNull(),
-  reason: text("reason").notNull(),
-  status: text("status").notNull().default("open"),
-  note: text("note"),
-  createdAt: text("created_at").notNull(),
-  resolvedAt: text("resolved_at"),
-});
-
-export const devSink = sqliteTable("dev_sink", {
-  id: text("id").primaryKey(),
-  token: text("token").notNull(),
-  eventId: text("event_id"),
-  eventType: text("event_type"),
-  body: text("body").notNull(),
-  signature: text("signature"),
-  receivedAt: text("received_at").notNull(),
-});
-
-export const gatewayEvents = sqliteTable("gateway_events", {
-  id: text("id").primaryKey(),
-  gatewayEventId: text("gateway_event_id").notNull(),
-  merchantId: text("merchant_id").notNull(),
-  sourceType: text("source_type").notNull(),
-  sourceId: text("source_id").notNull(),
-  type: text("type").notNull(),
-  amountMinor: integer("amount_minor").notNull(),
-  currency: text("currency").notNull(),
-  occurredAt: text("occurred_at").notNull(),
-  ingestedAt: text("ingested_at").notNull(),
-  payload: text("payload").notNull(),
-});
-
-export const reconciliationRuns = sqliteTable("reconciliation_runs", {
-  id: text("id").primaryKey(),
-  merchantId: text("merchant_id").notNull(),
-  windowFrom: text("window_from").notNull(),
-  windowTo: text("window_to").notNull(),
-  status: text("status").notNull(),
-  checkedCount: integer("checked_count").notNull().default(0),
-  mismatchCount: integer("mismatch_count").notNull().default(0),
-  summary: text("summary"),
-  createdAt: text("created_at").notNull(),
-  finishedAt: text("finished_at"),
-});
-
-export const reconciliationMismatches = sqliteTable(
-  "reconciliation_mismatches",
-  {
-    id: text("id").primaryKey(),
-    runId: text("run_id").notNull(),
-    merchantId: text("merchant_id").notNull(),
-    category: text("category").notNull(),
-    sourceType: text("source_type"),
-    sourceId: text("source_id"),
-    gatewayEventId: text("gateway_event_id"),
-    expectedMinor: integer("expected_minor"),
-    actualMinor: integer("actual_minor"),
-    details: text("details"),
-    createdAt: text("created_at").notNull(),
-  },
-);
-
+export type MerchantRow = typeof merchants.$inferSelect;
+export type ApiKeyRow = typeof apiKeys.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;
 export type PaymentAttemptRow = typeof paymentAttempts.$inferSelect;
 export type PaymentEventRow = typeof paymentEvents.$inferSelect;
 export type JobRow = typeof jobs.$inferSelect;
+export type IdempotencyRecordRow = typeof idempotencyRecords.$inferSelect;
 export type AccountRow = typeof accounts.$inferSelect;
+export type LedgerTransactionRow = typeof ledgerTransactions.$inferSelect;
+export type LedgerEntryRow = typeof ledgerEntries.$inferSelect;
 export type RefundRow = typeof refunds.$inferSelect;
-export type IdempotencyRow = typeof idempotencyRecords.$inferSelect;
-export type PaymentMethodRow = typeof paymentMethods.$inferSelect;
 export type WebhookEndpointRow = typeof webhookEndpoints.$inferSelect;
 export type WebhookEventRow = typeof webhookEvents.$inferSelect;
 export type WebhookDeliveryRow = typeof webhookDeliveries.$inferSelect;
-export type PayoutRow = typeof payouts.$inferSelect;
-export type DisputeRow = typeof disputes.$inferSelect;
-export type GatewayEventRow = typeof gatewayEvents.$inferSelect;
-export type ReconciliationRunRow = typeof reconciliationRuns.$inferSelect;
-export type ReconciliationMismatchRow =
-  typeof reconciliationMismatches.$inferSelect;

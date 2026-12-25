@@ -1,18 +1,21 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+﻿import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { and, eq } from "drizzle-orm";
 import { demoKeyPath, loadConfig } from "./config";
 import { createDb, type Db } from "./db";
 import { newId, nowIso } from "./domain";
 import {
-  disputes,
   merchants,
   paymentAttempts,
   paymentEvents,
-  paymentMethods,
   payments,
-  payouts,
   refunds,
   webhookEndpoints,
 } from "./schema";
@@ -21,14 +24,13 @@ import {
   createMerchant,
   resolveApiKey,
 } from "./services/auth";
-import { enqueue } from "./services/jobs";
 import {
-  accountBalance,
   paymentJournalLines,
-  payoutJournalLines,
   postJournal,
   refundJournalLines,
 } from "./services/ledger";
+import { emitWebhookEvent } from "./services/webhooks";
+import { enqueue } from "./services/jobs";
 
 function mulberry32(seed: number): () => number {
   let a = seed;
@@ -46,7 +48,6 @@ const DESCRIPTIONS = [
   "Pro plan renewal",
   "Coffee subscription",
   "Invoice 2041",
-  "Marketplace payout",
   "Annual licence",
   "Hardware deposit",
   "Consulting retainer",
@@ -57,21 +58,36 @@ interface DemoStats {
   refunds: number;
 }
 
-export function seedDemo(
-  db: Db,
-  merchantId: string,
-  maxJobAttempts: number,
-): DemoStats {
+function insertEvent(
+  tx: Db,
+  paymentId: string,
+  type: string,
+  fromStatus: string | null,
+  toStatus: string,
+  reason: string | null,
+  createdAt: string,
+): void {
+  tx.insert(paymentEvents)
+    .values({
+      id: newId("evt"),
+      paymentId,
+      type,
+      fromStatus,
+      toStatus,
+      reason,
+      createdAt,
+    })
+    .run();
+}
+
+export function seedDemo(db: Db, merchantId: string): DemoStats {
   const existing = db
     .select({ id: payments.id })
     .from(payments)
     .where(eq(payments.merchantId, merchantId))
     .limit(1)
     .get();
-
-  if (existing) {
-    return { payments: 0, refunds: 0 };
-  }
+  if (existing) return { payments: 0, refunds: 0 };
 
   const rng = mulberry32(20261020);
   let paymentCount = 0;
@@ -83,7 +99,6 @@ export function seedDemo(
 
       for (let daysAgo = 13; daysAgo >= 0; daysAgo -= 1) {
         const perDay = 2 + Math.floor(rng() * 4);
-
         for (let index = 0; index < perDay; index += 1) {
           const id = newId("pay");
           const amount = (10 + Math.floor(rng() * 400)) * 100;
@@ -125,6 +140,8 @@ export function seedDemo(
               failureCode: failed ? "card_declined" : null,
               refundedMinor: refunded,
               refundReservedMinor: 0,
+              requiresAttention: false,
+              attentionReason: null,
               createdAt: created,
               updatedAt: created,
             })
@@ -180,7 +197,6 @@ export function seedDemo(
             const refundedAt = new Date(
               new Date(created).getTime() + 30_000,
             ).toISOString();
-
             t.insert(refunds)
               .values({
                 id: refundId,
@@ -189,33 +205,15 @@ export function seedDemo(
                 amountMinor: refunded,
                 currency: "INR",
                 status: "succeeded",
-                reason: "Customer request",
+                reason: "Demo seeded refund",
                 failureCode: null,
                 processorReference: newId("proc"),
+                requiresAttention: false,
+                attentionReason: null,
                 createdAt: refundedAt,
                 updatedAt: refundedAt,
               })
               .run();
-
-            insertEvent(
-              t,
-              id,
-              "refund.created",
-              outcome,
-              outcome,
-              `Refund ${refundId} reserved.`,
-              refundedAt,
-            );
-            insertEvent(
-              t,
-              id,
-              "refund.succeeded",
-              outcome,
-              outcome,
-              `Refund ${refundId} settled.`,
-              refundedAt,
-            );
-
             postJournal(t, {
               merchantId,
               sourceType: "refund",
@@ -223,6 +221,15 @@ export function seedDemo(
               lines: refundJournalLines(refunded),
               createdAt: refundedAt,
             });
+            insertEvent(
+              t,
+              id,
+              "refund.succeeded",
+              failed ? "failed" : "succeeded",
+              outcome,
+              `Refund ${refundId} succeeded.`,
+              refundedAt,
+            );
             refundCount += 1;
           }
 
@@ -230,37 +237,18 @@ export function seedDemo(
         }
       }
 
-      for (const scenario of ["approve", "decline"] as const) {
-        const id = newId("pay");
-        const amount = (25 + Math.floor(rng() * 200)) * 100;
-        const createdAt = new Date(Date.now() - 45_000).toISOString();
-
-        t.insert(payments)
-          .values({
-            id,
-            merchantId,
-            amountMinor: amount,
-            currency: "INR",
-            status: "created",
-            customerId: `cus_demo_live_${scenario}`,
-            description: `Live demo (${scenario})`,
-            failureCode: null,
-            refundedMinor: 0,
-            refundReservedMinor: 0,
-            createdAt,
-            updatedAt: createdAt,
-          })
-          .run();
-
-        insertEvent(t, id, "payment.created", null, "created", null, createdAt);
-        enqueue(t, {
-          kind: "process_payment",
-          aggregateId: id,
-          payload: { payment_id: id, scenario },
-          maxAttempts: maxJobAttempts,
-        });
-        paymentCount += 1;
-      }
+      const endpointId = newId("we");
+      t.insert(webhookEndpoints)
+        .values({
+          id: endpointId,
+          merchantId,
+          url: "http://localhost:4000/_sink/demo",
+          secret: `whsec_${newId("secret")}`,
+          description: "Local demo sink (optional)",
+          status: "disabled",
+          createdAt: nowIso(),
+        })
+        .run();
     },
     { behavior: "immediate" },
   );
@@ -268,315 +256,93 @@ export function seedDemo(
   return { payments: paymentCount, refunds: refundCount };
 }
 
-function insertEvent(
-  tx: Db,
-  paymentId: string,
-  type: string,
-  from: string | null,
-  to: string,
-  reason: string | null,
-  createdAt: string,
-): void {
-  tx.insert(paymentEvents)
-    .values({
-      id: newId("evt"),
-      paymentId,
-      type,
-      fromStatus: from,
-      toStatus: to,
-      reason,
-      createdAt,
-    })
-    .run();
+export interface SeedResult {
+  reset: boolean;
+  merchant_id: string;
+  api_key: string;
+  api_key_prefix: string;
+  key_path: string;
+  db_path: string;
+  demo: DemoStats;
 }
 
-export function seedPlatform(
-  db: Db,
-  merchantId: string,
-  port: number,
-): { methods: number; endpoints: number; disputes: number; payouts: number } {
-  const existingMethods = db
-    .select({ id: paymentMethods.id })
-    .from(paymentMethods)
-    .where(eq(paymentMethods.merchantId, merchantId))
-    .limit(1)
-    .get();
-
-  if (existingMethods)
-    return { methods: 0, endpoints: 0, disputes: 0, payouts: 0 };
-
-  const methodSpecs = [
-    {
-      type: "card" as const,
-      label: "Acme corporate card",
-      last4: "4242",
-      network: "visa",
-      expiryMonth: 11,
-      expiryYear: 2030,
-    },
-    {
-      type: "card" as const,
-      label: "Acme backup card",
-      last4: "8210",
-      network: "mastercard",
-      expiryMonth: 4,
-      expiryYear: 2029,
-    },
-    {
-      type: "upi" as const,
-      label: "acme@payflow",
-      last4: null,
-      network: null,
-      expiryMonth: null,
-      expiryYear: null,
-    },
-    {
-      type: "bank" as const,
-      label: "HDFC current account",
-      last4: "7788",
-      network: "netbanking",
-      expiryMonth: null,
-      expiryYear: null,
-    },
-    {
-      type: "wallet" as const,
-      label: "Acme wallet",
-      last4: null,
-      network: null,
-      expiryMonth: null,
-      expiryYear: null,
-    },
-  ];
-
-  let disputeCount = 0;
-  let payoutCount = 0;
-
-  db.transaction(
-    (tx) => {
-      const t = tx as unknown as Db;
-
-      for (const spec of methodSpecs) {
-        t.insert(paymentMethods)
-          .values({
-            id: newId("pm"),
-            merchantId,
-            type: spec.type,
-            label: spec.label,
-            last4: spec.last4,
-            network: spec.network,
-            expiryMonth: spec.expiryMonth,
-            expiryYear: spec.expiryYear,
-            status: "active",
-            createdAt: nowIso(),
-          })
-          .run();
-      }
-
-      t.insert(webhookEndpoints)
-        .values({
-          id: newId("whe"),
-          merchantId,
-          url: `http://127.0.0.1:${port}/_sink/demo`,
-          secret: `whsec_${randomBytes(24).toString("base64url")}`,
-          description: "Development sink",
-          status: "active",
-          createdAt: nowIso(),
-        })
-        .run();
-
-      const settled = t
-        .select()
-        .from(payments)
-        .where(
-          and(
-            eq(payments.merchantId, merchantId),
-            eq(payments.status, "succeeded"),
-          ),
-        )
-        .limit(1)
-        .get();
-
-      if (settled && settled.status === "succeeded") {
-        t.insert(disputes)
-          .values({
-            id: newId("dp"),
-            paymentId: settled.id,
-            merchantId,
-            amountMinor: Math.max(100, Math.floor(settled.amountMinor * 0.2)),
-            reason: "Customer claims the order never arrived",
-            status: "open",
-            note: "Awaiting carrier evidence",
-            createdAt: new Date(Date.now() - 6 * 3_600_000).toISOString(),
-            resolvedAt: null,
-          })
-          .run();
-        disputeCount = 1;
-      }
-
-      const available = accountBalance(t, merchantId, "merchant_payable");
-      const payoutAmount = 25_000;
-
-      if (available >= payoutAmount) {
-        const payoutId = newId("po");
-        const paidAt = new Date(Date.now() - 90 * 60_000).toISOString();
-
-        t.insert(payouts)
-          .values({
-            id: payoutId,
-            merchantId,
-            amountMinor: payoutAmount,
-            currency: "INR",
-            destination: "bank://hdfc-7788",
-            status: "paid",
-            failureCode: null,
-            processorReference: newId("proc"),
-            createdAt: paidAt,
-            updatedAt: paidAt,
-          })
-          .run();
-
-        postJournal(t, {
-          merchantId,
-          sourceType: "payout",
-          sourceId: payoutId,
-          lines: payoutJournalLines(payoutAmount),
-          createdAt: paidAt,
-        });
-
-        payoutCount = 1;
-      }
-    },
-    { behavior: "immediate" },
-  );
-
-  return {
-    methods: methodSpecs.length,
-    endpoints: 1,
-    disputes: disputeCount,
-    payouts: payoutCount,
-  };
-}
-
-function readSeededKey(keyFile: string): string | null {
-  if (!existsSync(keyFile)) return null;
+function readPersistedKey(path: string): string | null {
+  if (!existsSync(path)) return null;
   try {
-    const parsed = JSON.parse(readFileSync(keyFile, "utf8")) as {
-      api_key?: string;
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as {
+      api_key?: unknown;
     };
-    return parsed.api_key ?? null;
+    return typeof parsed.api_key === "string" && parsed.api_key
+      ? parsed.api_key
+      : null;
   } catch {
     return null;
   }
 }
 
-function resetDatabase(dbPath: string): void {
-  if (dbPath === ":memory:") return;
-  for (const suffix of ["", "-wal", "-shm"]) {
-    rmSync(`${dbPath}${suffix}`, { force: true });
+export function runSeed(options: { reset?: boolean } = {}): SeedResult {
+  const config = loadConfig();
+  const dbPath = config.dbPath;
+  const reset = options.reset ?? process.argv.includes("--reset");
+
+  if (reset && dbPath !== ":memory:" && existsSync(dbPath)) {
+    for (const suffix of ["", "-wal", "-shm"]) {
+      const file = `${dbPath}${suffix}`;
+      if (existsSync(file)) rmSync(file, { force: true });
+    }
   }
-}
 
-function main(): void {
-  const reset = process.argv.includes("--reset");
-  const config = loadConfig({ workerEnabled: false });
-  if (reset) resetDatabase(config.dbPath);
-
-  const handle = createDb(config.dbPath);
+  const handle = createDb(dbPath);
   const db = handle.db;
+  const keyPath = demoKeyPath(dbPath);
 
   try {
-    const existing = db.select().from(merchants).all();
-    const credentials: Array<{
-      name: string;
-      merchant_id: string;
-      api_key: string;
-      seeded: boolean;
-    }> = [];
+    const existing = db.select().from(merchants).get();
+    let merchantId = existing?.id;
+    let secret: string;
+    let prefix: string;
 
-    let acmeId: string;
-    let acmeName: string;
-    let acmeKey: string;
-
-    if (existing.length === 0) {
-      const acme = createMerchant(db, "Acme Store", config.apiKeyPepper);
-      const beta = createMerchant(db, "Beta Labs", config.apiKeyPepper);
-
-      acmeId = acme.merchantId;
-      acmeName = "Acme Store";
-      acmeKey = acme.rawKey;
-
-      credentials.push({
-        name: "Acme Store",
-        merchant_id: acme.merchantId,
-        api_key: acme.rawKey,
-        seeded: false,
-      });
-      credentials.push({
-        name: "Beta Labs",
-        merchant_id: beta.merchantId,
-        api_key: beta.rawKey,
-        seeded: false,
-      });
-    } else {
-      const acme =
-        existing.find((merchant) => merchant.name === "Acme Store") ??
-        existing[0];
-      const keyFile = demoKeyPath(config.dbPath);
-      const seededKey = readSeededKey(keyFile);
-      const resolved = seededKey
-        ? resolveApiKey(db, seededKey, config.apiKeyPepper)
+    const persisted = readPersistedKey(keyPath);
+    const persistedMatch =
+      persisted && merchantId
+        ? resolveApiKey(db, persisted, config.apiKeyPepper)
         : null;
 
-      acmeId = acme.id;
-      acmeName = acme.name;
-      acmeKey =
-        seededKey && resolved?.id === acme.id
-          ? seededKey
-          : createApiKeyForMerchant(db, acme.id, config.apiKeyPepper).rawKey;
-
-      credentials.push({
-        name: acme.name,
-        merchant_id: acme.id,
-        api_key: acmeKey,
-        seeded: false,
-      });
+    if (merchantId && persisted && persistedMatch?.id === merchantId) {
+      secret = persisted;
+      prefix = persisted.slice(0, 16) + "...";
+    } else if (!merchantId) {
+      const created = createMerchant(db, "Demo merchant", config.apiKeyPepper);
+      merchantId = created.merchantId;
+      secret = created.rawKey;
+      prefix = created.keyPrefix;
+    } else {
+      const key = createApiKeyForMerchant(db, merchantId, config.apiKeyPepper);
+      secret = key.rawKey;
+      prefix = key.keyPrefix;
     }
 
-    const demo = seedDemo(db, acmeId, config.maxJobAttempts);
-    const platform = seedPlatform(db, acmeId, config.port);
+    const demo = seedDemo(db, merchantId);
 
-    for (const credential of credentials) {
-      credential.seeded = credential.merchant_id === acmeId;
-    }
+    const payload = {
+      merchant_id: merchantId,
+      api_key: secret,
+      api_key_prefix: prefix,
+      created_at: nowIso(),
+      db_path: dbPath,
+    };
+    mkdirSync(path.dirname(keyPath), { recursive: true });
+    writeFileSync(keyPath, JSON.stringify(payload, null, 2), "utf8");
 
-    const keyFile = demoKeyPath(config.dbPath);
-    writeFileSync(
-      keyFile,
-      JSON.stringify(
-        { api_key: acmeKey, merchant_id: acmeId, name: acmeName },
-        null,
-        2,
-      ),
-      { mode: 0o600 },
-    );
-
-    console.log(
-      JSON.stringify(
-        {
-          environment: config.env,
-          demo_mode: config.demoMode,
-          reset,
-          database: config.dbPath,
-          demo_key_file: keyFile,
-          merchants: credentials,
-          demo,
-          platform,
-          note: "The demo key is stored beside the database. Seeding is idempotent unless --reset is passed.",
-        },
-        null,
-        2,
-      ),
-    );
+    return {
+      reset,
+      merchant_id: merchantId,
+      api_key: secret,
+      api_key_prefix: prefix,
+      key_path: keyPath,
+      db_path: dbPath,
+      demo,
+    };
   } finally {
     handle.close();
   }
@@ -586,5 +352,6 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  main();
+  const result = runSeed();
+  console.log(JSON.stringify(result, null, 2));
 }

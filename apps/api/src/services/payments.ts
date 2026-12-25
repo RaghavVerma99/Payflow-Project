@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+﻿import { and, desc, eq, lt, or } from "drizzle-orm";
 import type { Db } from "../db";
 import {
   paymentAttempts,
@@ -21,8 +21,6 @@ import {
 } from "../domain";
 import { enqueue, cancelPendingJobs } from "./jobs";
 import { withIdempotency } from "./idempotency";
-import { committedMinor, committedMinorByPayment } from "./payment-capacity";
-import { requireActivePaymentMethod } from "./payment-methods";
 import { emitWebhookEvent } from "./webhooks";
 import {
   serializeAttempt,
@@ -37,7 +35,6 @@ export interface CreatePaymentInput {
   currency: string;
   customerId?: string | null;
   description?: string | null;
-  paymentMethodId?: string | null;
   scenario?: string | null;
   idempotencyKey?: string | null;
   idempotencyTtlHours: number;
@@ -71,7 +68,6 @@ export function createPayment(
       currency: "INR",
       customer_id: input.customerId ?? null,
       description: input.description ?? null,
-      payment_method_id: input.paymentMethodId ?? null,
       scenario,
     }),
   );
@@ -89,10 +85,6 @@ export function createPayment(
   const result = withIdempotency(db, idempotency, (tx) => {
     const now = nowIso();
 
-    if (input.paymentMethodId) {
-      requireActivePaymentMethod(tx, input.merchantId, input.paymentMethodId);
-    }
-
     const payment: PaymentRow = {
       id: newId("pay"),
       merchantId: input.merchantId,
@@ -101,7 +93,6 @@ export function createPayment(
       status: "created",
       customerId: input.customerId ?? null,
       description: input.description ?? null,
-      paymentMethodId: input.paymentMethodId ?? null,
       failureCode: null,
       refundedMinor: 0,
       refundReservedMinor: 0,
@@ -206,7 +197,7 @@ export function getPaymentDetail(
     .all();
 
   return {
-    ...serializePayment(payment, committedMinor(db, paymentId)),
+    ...serializePayment(payment),
     attempts: attempts.map(serializeAttempt),
     events: events.map(serializeEvent),
   };
@@ -250,15 +241,9 @@ export function listPayments(
   const hasMore = rows.length > options.limit;
   const page = rows.slice(0, options.limit);
   const last = page[page.length - 1];
-  const disputed = committedMinorByPayment(
-    db,
-    page.map((payment) => payment.id),
-  );
 
   return {
-    data: page.map((payment) =>
-      serializePayment(payment, disputed.get(payment.id) ?? 0),
-    ),
+    data: page.map((payment) => serializePayment(payment)),
     has_more: hasMore,
     next_cursor: hasMore && last ? encodeCursor(last) : null,
   };

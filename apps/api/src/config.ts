@@ -1,4 +1,4 @@
-import path from "node:path";
+﻿import path from "node:path";
 
 export type Environment = "dev" | "test" | "production";
 
@@ -13,12 +13,7 @@ export interface AppConfig {
   workerMaxJobsPerTick: number;
   workerLeaseSeconds: number;
   maxJobAttempts: number;
-  reconciliationIntervalSeconds: number;
-  reconciliationGraceSeconds: number;
   allowSimulatorControls: boolean;
-  demoMode: boolean;
-  demoResetToken: string | null;
-  metricsToken: string | null;
   idempotencyTtlHours: number;
   defaultPageSize: number;
   maxPageSize: number;
@@ -83,7 +78,6 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     throw new Error("PAYFLOW_ENV must be dev, test, or production.");
   }
   const env = rawEnv as Environment;
-  const demoMode = bool(process.env.PAYFLOW_DEMO_MODE, false);
   const portValue = process.env.PAYFLOW_PORT ?? process.env.PORT;
 
   const config: AppConfig = {
@@ -129,115 +123,64 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       1,
       100,
     ),
-    reconciliationIntervalSeconds: int(
-      "PAYFLOW_RECONCILIATION_INTERVAL_SECONDS",
-      process.env.PAYFLOW_RECONCILIATION_INTERVAL_SECONDS,
-      env === "test" ? 0 : 300,
-      0,
-      86_400,
-    ),
-    reconciliationGraceSeconds: int(
-      "PAYFLOW_RECONCILIATION_GRACE_SECONDS",
-      process.env.PAYFLOW_RECONCILIATION_GRACE_SECONDS,
-      30,
-      0,
-      3600,
-    ),
     allowSimulatorControls: bool(
       process.env.PAYFLOW_ALLOW_SIMULATOR_CONTROLS,
-      env !== "production" || demoMode,
+      env !== "production",
     ),
-    demoMode,
-    demoResetToken: process.env.PAYFLOW_DEMO_RESET_TOKEN?.trim() || null,
-    metricsToken: process.env.PAYFLOW_METRICS_TOKEN?.trim() || null,
     idempotencyTtlHours: int(
       "PAYFLOW_IDEMPOTENCY_TTL_HOURS",
       process.env.PAYFLOW_IDEMPOTENCY_TTL_HOURS,
       24,
-      0,
-      8760,
+      1,
+      24 * 30,
     ),
     defaultPageSize: int(
       "PAYFLOW_DEFAULT_PAGE_SIZE",
       process.env.PAYFLOW_DEFAULT_PAGE_SIZE,
-      25,
+      20,
       1,
-      500,
+      100,
     ),
     maxPageSize: int(
       "PAYFLOW_MAX_PAGE_SIZE",
       process.env.PAYFLOW_MAX_PAGE_SIZE,
       100,
       1,
-      500,
+      200,
     ),
-    corsOrigin:
-      env === "production"
-        ? (process.env.PAYFLOW_CORS_ORIGIN ?? false)
-        : (process.env.PAYFLOW_CORS_ORIGIN ?? true),
+    corsOrigin: ["http://localhost:5173", "http://127.0.0.1:5173"],
     rateLimitMax: int(
       "PAYFLOW_RATE_LIMIT_MAX",
       process.env.PAYFLOW_RATE_LIMIT_MAX,
-      env === "test" ? 100_000 : 600,
+      env === "production" ? 120 : 1000,
       1,
-      1_000_000,
+      100000,
     ),
     logLevel:
       process.env.PAYFLOW_LOG_LEVEL ?? (env === "test" ? "silent" : "info"),
-    ...overrides,
   };
 
-  const ranges: Array<[string, number, number, number]> = [
-    ["PAYFLOW_PORT", config.port, 1, 65535],
-    ["PAYFLOW_WORKER_POLL_MS", config.workerPollMs, 10, 60_000],
-    ["PAYFLOW_WORKER_MAX_JOBS_PER_TICK", config.workerMaxJobsPerTick, 1, 1000],
-    ["PAYFLOW_WORKER_LEASE_SECONDS", config.workerLeaseSeconds, 5, 86_400],
-    ["PAYFLOW_MAX_JOB_ATTEMPTS", config.maxJobAttempts, 1, 100],
-    [
-      "PAYFLOW_RECONCILIATION_INTERVAL_SECONDS",
-      config.reconciliationIntervalSeconds,
-      0,
-      86_400,
-    ],
-    [
-      "PAYFLOW_RECONCILIATION_GRACE_SECONDS",
-      config.reconciliationGraceSeconds,
-      0,
-      3600,
-    ],
-    ["PAYFLOW_IDEMPOTENCY_TTL_HOURS", config.idempotencyTtlHours, 0, 8760],
-    ["PAYFLOW_DEFAULT_PAGE_SIZE", config.defaultPageSize, 1, 500],
-    ["PAYFLOW_MAX_PAGE_SIZE", config.maxPageSize, 1, 500],
-    ["PAYFLOW_RATE_LIMIT_MAX", config.rateLimitMax, 1, 1_000_000],
-  ];
-  for (const [name, value, minimum, maximum] of ranges) {
-    if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
-      throw new Error(`${name} must be between ${minimum} and ${maximum}.`);
-    }
-  }
-
-  if (config.defaultPageSize > config.maxPageSize) {
+  if (config.maxPageSize < config.defaultPageSize) {
     throw new Error(
-      "PAYFLOW_DEFAULT_PAGE_SIZE cannot exceed PAYFLOW_MAX_PAGE_SIZE.",
+      "PAYFLOW_MAX_PAGE_SIZE must be >= PAYFLOW_DEFAULT_PAGE_SIZE.",
     );
   }
 
-  if (config.env === "production") {
-    const origins = Array.isArray(config.corsOrigin)
-      ? config.corsOrigin
-      : [config.corsOrigin];
-    if (origins.includes(true) || origins.includes("*")) {
-      throw new Error("Production CORS must use an explicit origin.");
+  if (env === "production") {
+    if (config.dbPath === ":memory:") {
+      throw new Error("PAYFLOW_DB_PATH must be a file path in production.");
     }
-    if (!config.apiKeyPepper.trim()) {
-      throw new Error("PAYFLOW_API_KEY_PEPPER must be set in production");
-    }
-    if (config.allowSimulatorControls && !config.demoMode) {
+    const pepper = config.apiKeyPepper.trim();
+    if (!pepper || pepper.length < 16) {
       throw new Error(
-        "PAYFLOW_ALLOW_SIMULATOR_CONTROLS requires PAYFLOW_DEMO_MODE=true in production",
+        "PAYFLOW_API_KEY_PEPPER must be set to a strong secret in production.",
       );
     }
+    config.apiKeyPepper = pepper;
+  } else {
+    config.apiKeyPepper =
+      config.apiKeyPepper.trim() || "payflow-dev-pepper-change-me";
   }
 
-  return config;
+  return { ...config, ...overrides };
 }

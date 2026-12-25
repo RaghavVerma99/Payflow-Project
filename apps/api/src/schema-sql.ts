@@ -1,4 +1,4 @@
-export const SCHEMA_SQL = `
+﻿export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS merchants (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -18,20 +18,6 @@ CREATE TABLE IF NOT EXISTS api_keys (
 );
 CREATE INDEX IF NOT EXISTS ix_api_keys_merchant ON api_keys(merchant_id);
 
-CREATE TABLE IF NOT EXISTS payment_methods (
-  id TEXT PRIMARY KEY,
-  merchant_id TEXT NOT NULL REFERENCES merchants(id),
-  type TEXT NOT NULL CHECK (type IN ('card','upi','bank','wallet')),
-  label TEXT NOT NULL,
-  last4 TEXT,
-  network TEXT,
-  expiry_month INTEGER,
-  expiry_year INTEGER,
-  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','disabled')),
-  created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ix_methods_merchant ON payment_methods(merchant_id, created_at);
-
 CREATE TABLE IF NOT EXISTS payments (
   id TEXT PRIMARY KEY,
   merchant_id TEXT NOT NULL REFERENCES merchants(id),
@@ -41,7 +27,6 @@ CREATE TABLE IF NOT EXISTS payments (
     ('created','processing','succeeded','failed','canceled','unknown','partially_refunded','refunded')),
   customer_id TEXT,
   description TEXT,
-  payment_method_id TEXT REFERENCES payment_methods(id),
   failure_code TEXT,
   refunded_minor INTEGER NOT NULL DEFAULT 0 CHECK (refunded_minor >= 0),
   refund_reserved_minor INTEGER NOT NULL DEFAULT 0 CHECK (refund_reserved_minor >= 0),
@@ -97,13 +82,6 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS ix_jobs_claim ON jobs(status, next_run_at, created_at);
 CREATE INDEX IF NOT EXISTS ix_jobs_aggregate ON jobs(aggregate_id);
-
-CREATE TABLE IF NOT EXISTS worker_heartbeats (
-  worker_id TEXT PRIMARY KEY,
-  last_seen_at TEXT NOT NULL,
-  last_poll_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
 
 CREATE TABLE IF NOT EXISTS idempotency_records (
   id TEXT PRIMARY KEY,
@@ -202,7 +180,6 @@ CREATE TABLE IF NOT EXISTS webhook_events (
 );
 CREATE INDEX IF NOT EXISTS ix_events_dispatch ON webhook_events(status, next_attempt_at, created_at);
 CREATE INDEX IF NOT EXISTS ix_events_merchant ON webhook_events(merchant_id, created_at);
-CREATE INDEX IF NOT EXISTS ix_webhook_events_outbox_lag ON webhook_events(status, created_at);
 
 CREATE TABLE IF NOT EXISTS webhook_deliveries (
   id TEXT PRIMARY KEY,
@@ -218,94 +195,6 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
 );
 CREATE INDEX IF NOT EXISTS ix_deliveries_event ON webhook_deliveries(event_id, created_at);
 CREATE INDEX IF NOT EXISTS ix_deliveries_merchant ON webhook_deliveries(merchant_id, created_at);
-
-CREATE TABLE IF NOT EXISTS payouts (
-  id TEXT PRIMARY KEY,
-  merchant_id TEXT NOT NULL REFERENCES merchants(id),
-  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
-  currency TEXT NOT NULL DEFAULT 'INR',
-  destination TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending','processing','paid','failed','unknown')),
-  failure_code TEXT,
-  processor_reference TEXT,
-  requires_attention INTEGER NOT NULL DEFAULT 0 CHECK (requires_attention IN (0,1)),
-  attention_reason TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ix_payouts_merchant ON payouts(merchant_id, created_at);
-CREATE INDEX IF NOT EXISTS ix_payouts_attention ON payouts(merchant_id, requires_attention);
-
-CREATE TABLE IF NOT EXISTS disputes (
-  id TEXT PRIMARY KEY,
-  payment_id TEXT NOT NULL REFERENCES payments(id),
-  merchant_id TEXT NOT NULL REFERENCES merchants(id),
-  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
-  reason TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','won','lost')),
-  note TEXT,
-  created_at TEXT NOT NULL,
-  resolved_at TEXT
-);
-CREATE INDEX IF NOT EXISTS ix_disputes_merchant ON disputes(merchant_id, created_at);
-CREATE INDEX IF NOT EXISTS ix_disputes_payment ON disputes(payment_id);
-
-CREATE TABLE IF NOT EXISTS dev_sink (
-  id TEXT PRIMARY KEY,
-  token TEXT NOT NULL,
-  event_id TEXT,
-  event_type TEXT,
-  body TEXT NOT NULL,
-  signature TEXT,
-  received_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ix_sink_token ON dev_sink(token, received_at);
-
-CREATE TABLE IF NOT EXISTS gateway_events (
-  id TEXT PRIMARY KEY,
-  gateway_event_id TEXT NOT NULL UNIQUE,
-  merchant_id TEXT NOT NULL REFERENCES merchants(id),
-  source_type TEXT NOT NULL,
-  source_id TEXT NOT NULL,
-  type TEXT NOT NULL,
-  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
-  currency TEXT NOT NULL DEFAULT 'INR',
-  occurred_at TEXT NOT NULL,
-  ingested_at TEXT NOT NULL,
-  payload TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ix_gateway_events_merchant_occurred ON gateway_events(merchant_id, occurred_at, id);
-CREATE INDEX IF NOT EXISTS ix_gateway_events_source ON gateway_events(source_type, source_id);
-
-CREATE TABLE IF NOT EXISTS reconciliation_runs (
-  id TEXT PRIMARY KEY,
-  merchant_id TEXT NOT NULL REFERENCES merchants(id),
-  window_from TEXT NOT NULL,
-  window_to TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('running','completed','failed')),
-  checked_count INTEGER NOT NULL DEFAULT 0,
-  mismatch_count INTEGER NOT NULL DEFAULT 0,
-  summary TEXT,
-  created_at TEXT NOT NULL,
-  finished_at TEXT
-);
-CREATE INDEX IF NOT EXISTS ix_reconciliation_runs_merchant ON reconciliation_runs(merchant_id, created_at, id);
-
-CREATE TABLE IF NOT EXISTS reconciliation_mismatches (
-  id TEXT PRIMARY KEY,
-  run_id TEXT NOT NULL REFERENCES reconciliation_runs(id),
-  merchant_id TEXT NOT NULL REFERENCES merchants(id),
-  category TEXT NOT NULL,
-  source_type TEXT,
-  source_id TEXT,
-  gateway_event_id TEXT,
-  expected_minor INTEGER,
-  actual_minor INTEGER,
-  details TEXT,
-  created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS ix_reconciliation_mismatches_run ON reconciliation_mismatches(run_id, created_at, id);
 
 CREATE TRIGGER IF NOT EXISTS trg_ledger_entries_no_update
 BEFORE UPDATE ON ledger_entries

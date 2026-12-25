@@ -1,6 +1,6 @@
-import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+﻿import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
-import { disputes, payments, refunds, type RefundRow } from "../schema";
+import { payments, refunds, type RefundRow } from "../schema";
 import {
   decodeCursor,
   encodeCursor,
@@ -14,7 +14,6 @@ import {
 } from "../domain";
 import { cancelPendingJobs, enqueue } from "./jobs";
 import { withIdempotency } from "./idempotency";
-import { paymentCapacity } from "./payment-capacity";
 import { addPaymentEvent, getPayment } from "./payments";
 import { serializeRefund, type RefundView } from "./serializers";
 import { emitWebhookEvent } from "./webhooks";
@@ -63,8 +62,8 @@ export function createRefund(
       throw errors.notRefundable();
     }
 
-    const capacity = paymentCapacity(t, payment);
-    const remaining = capacity.remaining_minor;
+    const remaining =
+      payment.amountMinor - payment.refundedMinor - payment.refundReservedMinor;
     const amount = input.amountMinor ?? remaining;
 
     if (!Number.isInteger(amount) || amount <= 0) {
@@ -84,12 +83,7 @@ export function createRefund(
           eq(payments.id, payment.id),
           eq(payments.merchantId, input.merchantId),
           inArray(payments.status, ["succeeded", "partially_refunded"]),
-          sql`${payments.refundedMinor} + ${payments.refundReservedMinor} + ${amount} + (
-            SELECT COALESCE(SUM(${disputes.amountMinor}), 0)
-            FROM ${disputes}
-            WHERE ${disputes.paymentId} = ${payments.id}
-              AND ${disputes.status} IN ('open','lost')
-          ) <= ${payments.amountMinor}`,
+          sql`${payments.refundedMinor} + ${payments.refundReservedMinor} + ${amount} <= ${payments.amountMinor}`,
         ),
       )
       .run();

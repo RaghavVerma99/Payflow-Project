@@ -1,8 +1,7 @@
-import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+﻿import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import {
   OUTCOME_DISTRIBUTIONS,
-  PAYMENT_METHOD_TYPES,
   SCENARIOS,
   WEBHOOK_EVENT_TYPES,
 } from "../domain";
@@ -24,7 +23,6 @@ const CapabilitiesSchema = z.object({
   simulator: z.object({
     scenarios: z.array(z.string()),
     outcome_distributions: z.record(z.string(), z.unknown()),
-    payment_method_types: z.array(z.string()),
   }),
   webhooks: z.object({
     event_types: z.array(z.string()),
@@ -65,42 +63,13 @@ const RESOURCES = [
     ],
   },
   {
-    name: "payment_methods",
-    summary: "Tokenized instruments. No card number is ever accepted.",
-    endpoints: [
-      "POST /v1/payment_methods",
-      "GET /v1/payment_methods",
-      "GET /v1/payment_methods/{id}",
-      "PATCH /v1/payment_methods/{id}",
-      "POST /v1/payment_methods/{id}/disable",
-      "POST /v1/payment_methods/{id}/enable",
-    ],
-  },
-  {
-    name: "payouts",
-    summary: "Move collected funds out of the merchant balance.",
-    endpoints: ["POST /v1/payouts", "GET /v1/payouts", "GET /v1/payouts/{id}"],
-  },
-  {
-    name: "disputes",
-    summary: "Open and resolve disputes against settled payments.",
-    endpoints: [
-      "POST /v1/disputes",
-      "GET /v1/disputes",
-      "GET /v1/disputes/{id}",
-      "POST /v1/disputes/{id}/resolve",
-    ],
-  },
-  {
     name: "webhooks",
     summary: "Transactional outbox, signed delivery, delivery log.",
     endpoints: [
       "POST /v1/webhook_endpoints",
       "GET /v1/webhook_endpoints",
-      "PATCH /v1/webhook_endpoints/{id}",
       "POST /v1/webhook_endpoints/{id}/disable",
       "POST /v1/webhook_endpoints/{id}/enable",
-      "POST /v1/webhook_endpoints/{id}/rotate-secret",
       "GET /v1/webhook_events",
       "GET /v1/webhook_events/{id}",
       "POST /v1/webhook_events/{id}/redeliver",
@@ -117,30 +86,17 @@ const RESOURCES = [
     ],
   },
   {
-    name: "operations",
-    summary: "Outbox lag, worker heartbeat, and ledger health signals.",
-    endpoints: [
-      "GET /v1/jobs",
-      "POST /v1/jobs/{id}/retry",
-      "GET /v1/ops/status",
-      "POST /v1/reconciliation/runs",
-      "GET /v1/reconciliation/runs",
-      "GET /v1/reconciliation/runs/{id}",
-    ],
-  },
-  {
     name: "ledger",
     summary: "Accounts, trial balance, and posted journals.",
     endpoints: ["GET /v1/accounts", "GET /v1/ledger/journals"],
   },
   {
-    name: "analytics",
-    summary: "Aggregates, daily volume, and reports.",
+    name: "operations",
+    summary: "Job queue inspection and retry.",
     endpoints: [
+      "GET /v1/jobs",
+      "POST /v1/jobs/{id}/retry",
       "GET /v1/stats/overview",
-      "GET /v1/stats/timeseries",
-      "GET /v1/reports/payments",
-      "GET /v1/reports/settlement",
     ],
   },
 ];
@@ -152,8 +108,6 @@ const ERROR_CODES = [
   "invalid_request",
   "invalid_cursor",
   "invalid_scenario",
-  "invalid_payment_method",
-  "invalid_webhook_url",
   "unsupported_currency",
   "idempotency_key_reused",
   "idempotency_in_progress",
@@ -161,10 +115,6 @@ const ERROR_CODES = [
   "payment_not_cancelable",
   "refund_not_cancelable",
   "refund_exceeds_remaining",
-  "payment_method_not_active",
-  "payment_not_disputable",
-  "dispute_not_open",
-  "insufficient_balance",
   "invalid_state_transition",
   "simulator_controls_disabled",
   "internal_error",
@@ -179,8 +129,6 @@ export const metaRoutes: FastifyPluginAsyncZod = async (app) => {
         operationId: "getCapabilities",
         tags: ["System"],
         summary: "Deployment capabilities",
-        description:
-          "A machine-readable description of this deployment: available resources, simulator scenarios, webhook event types, error codes, and limits. Point an SDK generator or a client bootstrapper at this document.",
         response: {
           200: CapabilitiesSchema,
           ...ERROR_RESPONSES,
@@ -200,7 +148,6 @@ export const metaRoutes: FastifyPluginAsyncZod = async (app) => {
         simulator: {
           scenarios: [...SCENARIOS],
           outcome_distributions: OUTCOME_DISTRIBUTIONS,
-          payment_method_types: [...PAYMENT_METHOD_TYPES],
         },
         webhooks: {
           event_types: [...WEBHOOK_EVENT_TYPES],

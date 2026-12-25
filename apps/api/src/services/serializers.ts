@@ -1,25 +1,15 @@
-import type {
-  DisputeRow,
+﻿import type {
   PaymentAttemptRow,
   PaymentEventRow,
-  PaymentMethodRow,
   PaymentRow,
-  PayoutRow,
   RefundRow,
   WebhookDeliveryRow,
   WebhookEndpointRow,
   WebhookEventRow,
 } from "../schema";
-import {
-  formatMinor,
-  type DisputeStatus,
-  type PaymentMethodType,
-  type PaymentStatus,
-  type PayoutStatus,
-  type RefundStatus,
-} from "../domain";
+import { formatMinor, type PaymentStatus, type RefundStatus } from "../domain";
 
-export function serializePayment(payment: PaymentRow, disputedMinor = 0) {
+export function serializePayment(payment: PaymentRow) {
   return {
     object: "payment" as const,
     id: payment.id,
@@ -29,16 +19,12 @@ export function serializePayment(payment: PaymentRow, disputedMinor = 0) {
     currency: payment.currency,
     customer_id: payment.customerId,
     description: payment.description,
-    payment_method_id: payment.paymentMethodId,
     failure_code: payment.failureCode,
     refunded_minor: payment.refundedMinor,
     refund_reserved_minor: payment.refundReservedMinor,
     refundable_minor: Math.max(
       0,
-      payment.amountMinor -
-        payment.refundedMinor -
-        payment.refundReservedMinor -
-        disputedMinor,
+      payment.amountMinor - payment.refundedMinor - payment.refundReservedMinor,
     ),
     requires_attention: payment.requiresAttention,
     attention_reason: payment.attentionReason,
@@ -92,60 +78,13 @@ export function serializeEvent(event: PaymentEventRow) {
   };
 }
 
-export function serializePaymentMethod(method: PaymentMethodRow) {
-  return {
-    object: "payment_method" as const,
-    id: method.id,
-    type: method.type as PaymentMethodType,
-    label: method.label,
-    last4: method.last4,
-    network: method.network,
-    expiry_month: method.expiryMonth,
-    expiry_year: method.expiryYear,
-    status: method.status,
-    created_at: method.createdAt,
-  };
-}
-
-export function serializePayout(payout: PayoutRow) {
-  return {
-    object: "payout" as const,
-    id: payout.id,
-    status: payout.status as PayoutStatus,
-    amount_minor: payout.amountMinor,
-    amount: formatMinor(payout.amountMinor),
-    currency: payout.currency,
-    destination: payout.destination,
-    failure_code: payout.failureCode,
-    requires_attention: payout.requiresAttention,
-    attention_reason: payout.attentionReason,
-    created_at: payout.createdAt,
-    updated_at: payout.updatedAt,
-  };
-}
-
-export function serializeDispute(dispute: DisputeRow) {
-  return {
-    object: "dispute" as const,
-    id: dispute.id,
-    payment_id: dispute.paymentId,
-    status: dispute.status as DisputeStatus,
-    amount_minor: dispute.amountMinor,
-    amount: formatMinor(dispute.amountMinor),
-    reason: dispute.reason,
-    note: dispute.note,
-    created_at: dispute.createdAt,
-    resolved_at: dispute.resolvedAt,
-  };
-}
-
 export function serializeWebhookEndpoint(endpoint: WebhookEndpointRow) {
   return {
     object: "webhook_endpoint" as const,
     id: endpoint.id,
     url: endpoint.url,
     description: endpoint.description,
-    status: endpoint.status,
+    status: endpoint.status as "active" | "disabled",
     created_at: endpoint.createdAt,
   };
 }
@@ -154,8 +93,17 @@ export function serializeWebhookEvent(event: WebhookEventRow) {
   return {
     object: "webhook_event" as const,
     id: event.id,
-    type: event.type,
-    status: event.status,
+    type: event.type as
+      | "payment.created"
+      | "payment.succeeded"
+      | "payment.failed"
+      | "payment.canceled"
+      | "payment.unknown"
+      | "refund.succeeded"
+      | "refund.failed"
+      | "refund.canceled",
+    status: event.status as
+      "pending" | "delivered" | "partially_delivered" | "failed" | "dead",
     attempts: event.attempts,
     last_error: event.lastError,
     payload: JSON.parse(event.payload) as unknown,
@@ -171,7 +119,7 @@ export function serializeWebhookDelivery(delivery: WebhookDeliveryRow) {
     event_id: delivery.eventId,
     endpoint_id: delivery.endpointId,
     attempt: delivery.attempt,
-    status: delivery.status,
+    status: delivery.status as "delivered" | "failed",
     response_status: delivery.responseStatus,
     response_body: delivery.responseBody,
     error: delivery.error,

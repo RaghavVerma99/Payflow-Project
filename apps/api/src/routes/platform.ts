@@ -1,12 +1,10 @@
-import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+﻿import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import {
   ApiKeyListSchema,
   ApiKeyParams,
   ApiKeySchema,
   CreateApiKeyBody,
-  ReportQuery,
-  SettlementQuery,
 } from "../schemas";
 import { ERROR_RESPONSES } from "../schemas";
 import { createApiKey, listApiKeys, revokeApiKey } from "../services/api-keys";
@@ -15,12 +13,6 @@ import {
   merchantJobSummary,
   retryDeadJob,
 } from "../services/jobs";
-import {
-  normalizeWindow,
-  paymentReport,
-  paymentReportCsv,
-  settlementReport,
-} from "../services/reports";
 
 const JobStatus = z.enum([
   "pending",
@@ -166,60 +158,6 @@ export const platformRoutes: FastifyPluginAsyncZod = async (app) => {
     },
     async (request) => {
       return revokeApiKey(app.db, request.merchant.id, request.params.id);
-    },
-  );
-
-  app.get(
-    "/v1/reports/payments",
-    {
-      preHandler: [app.authenticate],
-      schema: {
-        operationId: "getPaymentReport",
-        tags: ["Analytics"],
-        summary: "Payment report",
-        description:
-          "Aggregate and per-payment rows for a window. Add `format=csv` for a spreadsheet export.",
-        querystring: ReportQuery.extend({
-          format: z.enum(["json", "csv"]).default("json"),
-        }),
-      },
-    },
-    async (request, reply) => {
-      const window = normalizeWindow(request.query.from, request.query.to);
-      const report = paymentReport(
-        app.db,
-        request.merchant.id,
-        window.from,
-        window.to,
-      );
-
-      if (request.query.format === "csv") {
-        return reply
-          .header("content-type", "text/csv; charset=utf-8")
-          .header(
-            "content-disposition",
-            `attachment; filename="payments-${window.from.slice(0, 10)}-${window.to.slice(0, 10)}.csv"`,
-          )
-          .send(paymentReportCsv(report));
-      }
-
-      return report;
-    },
-  );
-
-  app.get(
-    "/v1/reports/settlement",
-    {
-      preHandler: [app.authenticate],
-      schema: {
-        operationId: "getSettlementReport",
-        tags: ["Analytics"],
-        summary: "Settlement report for one day",
-        querystring: SettlementQuery,
-      },
-    },
-    async (request) => {
-      return settlementReport(app.db, request.merchant.id, request.query.date);
     },
   );
 };

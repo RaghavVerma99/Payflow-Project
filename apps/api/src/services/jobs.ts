@@ -1,4 +1,4 @@
-import {
+﻿import {
   and,
   asc,
   desc,
@@ -11,15 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { Db } from "../db";
-import {
-  jobs,
-  merchants,
-  payments,
-  payouts,
-  refunds,
-  webhookEvents,
-  type JobRow,
-} from "../schema";
+import { jobs, payments, refunds, webhookEvents, type JobRow } from "../schema";
 import { addSeconds, backoffSeconds, errors, newId, nowIso } from "../domain";
 
 export type JobKind =
@@ -27,10 +19,7 @@ export type JobKind =
   | "reconcile_payment"
   | "process_refund"
   | "reconcile_refund"
-  | "process_payout"
-  | "reconcile_payout"
-  | "deliver_webhooks"
-  | "reconcile_gateway";
+  | "deliver_webhooks";
 
 export interface EnqueueOptions {
   kind: JobKind;
@@ -74,15 +63,11 @@ export function cancelPendingJobs(tx: Db, aggregateId: string): number {
   return result.changes;
 }
 
-const ATTENTION_KINDS: Partial<
-  Record<JobKind, "payments" | "refunds" | "payouts">
-> = {
+const ATTENTION_KINDS: Partial<Record<JobKind, "payments" | "refunds">> = {
   process_payment: "payments",
   reconcile_payment: "payments",
   process_refund: "refunds",
   reconcile_refund: "refunds",
-  process_payout: "payouts",
-  reconcile_payout: "payouts",
 };
 
 export function markJobAggregateForAttention(
@@ -93,7 +78,6 @@ export function markJobAggregateForAttention(
 ): void {
   const target = ATTENTION_KINDS[kind];
   if (!target || !aggregateId) return;
-
   const now = nowIso();
   if (target === "payments") {
     tx.update(payments)
@@ -102,16 +86,9 @@ export function markJobAggregateForAttention(
       .run();
     return;
   }
-  if (target === "refunds") {
-    tx.update(refunds)
-      .set({ requiresAttention: true, attentionReason: reason, updatedAt: now })
-      .where(eq(refunds.id, aggregateId))
-      .run();
-    return;
-  }
-  tx.update(payouts)
+  tx.update(refunds)
     .set({ requiresAttention: true, attentionReason: reason, updatedAt: now })
-    .where(eq(payouts.id, aggregateId))
+    .where(eq(refunds.id, aggregateId))
     .run();
 }
 
@@ -122,7 +99,6 @@ export function clearJobAggregateAttention(
 ): void {
   const target = ATTENTION_KINDS[kind];
   if (!target || !aggregateId) return;
-
   const now = nowIso();
   if (target === "payments") {
     tx.update(payments)
@@ -131,16 +107,9 @@ export function clearJobAggregateAttention(
       .run();
     return;
   }
-  if (target === "refunds") {
-    tx.update(refunds)
-      .set({ requiresAttention: false, attentionReason: null, updatedAt: now })
-      .where(eq(refunds.id, aggregateId))
-      .run();
-    return;
-  }
-  tx.update(payouts)
+  tx.update(refunds)
     .set({ requiresAttention: false, attentionReason: null, updatedAt: now })
-    .where(eq(payouts.id, aggregateId))
+    .where(eq(refunds.id, aggregateId))
     .run();
 }
 
@@ -326,17 +295,6 @@ function merchantJobCondition(db: Db, merchantId: string) {
     ),
     exists(
       db
-        .select({ id: payouts.id })
-        .from(payouts)
-        .where(
-          and(
-            eq(payouts.id, jobs.aggregateId),
-            eq(payouts.merchantId, merchantId),
-          ),
-        ),
-    ),
-    exists(
-      db
         .select({ id: webhookEvents.id })
         .from(webhookEvents)
         .where(
@@ -344,14 +302,6 @@ function merchantJobCondition(db: Db, merchantId: string) {
             eq(webhookEvents.id, jobs.aggregateId),
             eq(webhookEvents.merchantId, merchantId),
           ),
-        ),
-    ),
-    exists(
-      db
-        .select({ id: merchants.id })
-        .from(merchants)
-        .where(
-          and(eq(merchants.id, jobs.aggregateId), eq(merchants.id, merchantId)),
         ),
     ),
   );

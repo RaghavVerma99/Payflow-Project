@@ -90,20 +90,6 @@ export function refundJournalLines(amountMinor: number): JournalLine[] {
   ];
 }
 
-export function payoutJournalLines(amountMinor: number): JournalLine[] {
-  return [
-    { code: "merchant_payable", direction: "debit", amountMinor },
-    { code: "processor_clearing", direction: "credit", amountMinor },
-  ];
-}
-
-export function disputeJournalLines(amountMinor: number): JournalLine[] {
-  return [
-    { code: "merchant_payable", direction: "debit", amountMinor },
-    { code: "processor_clearing", direction: "credit", amountMinor },
-  ];
-}
-
 export interface PostJournalInput {
   merchantId: string;
   sourceType: string;

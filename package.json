@@ -1,11 +1,11 @@
-{
+﻿{
   "name": "payflow",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "PayFlow — a payment processing simulator with a Fastify API and a React operations console",
+  "description": "PayFlow - a payment processing simulator with a Fastify API and a React operations console",
   "engines": {
-    "node": ">=22"
+    "node": "\u003e=22"
   },
   "workspaces": [
     "apps/*"
@@ -14,21 +14,17 @@
     "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev:api\" \"npm run dev:web\"",
     "dev:api": "npm run dev -w @payflow/api",
     "dev:web": "npm run dev -w @payflow/web",
-    "build": "npm run build -w @payflow/web && npm run build -w @payflow/api",
+    "build": "npm run build -w @payflow/web \u0026\u0026 npm run build -w @payflow/api",
     "start": "npm run start -w @payflow/api",
     "seed": "npm run seed -w @payflow/api",
     "seed:reset": "npm run seed:reset -w @payflow/api",
-    "test": "npm run test -w @payflow/api && npm run test -w @payflow/web",
-    "typecheck": "npm run typecheck -w @payflow/api && npm run typecheck -w @payflow/web",
-    "reconcile": "npm run reconcile -w @payflow/api --",
-    "verify": "npm run typecheck && npm test && npm run build",
+    "test": "npm run test -w @payflow/api \u0026\u0026 npm run test -w @payflow/web",
+    "typecheck": "npm run typecheck -w @payflow/api \u0026\u0026 npm run typecheck -w @payflow/web",
+    "verify": "npm run typecheck \u0026\u0026 npm test \u0026\u0026 npm run build",
     "format": "prettier --write \"**/*.{ts,tsx,css,md,json}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,css,md,json}\"",
     "clean": "rm -rf apps/api/dist apps/web/dist data",
-    "worker": "npm run worker -w @payflow/api",
-    "test:failure": "tsx scripts/failure/run.ts",
-    "load:test": "tsx scripts/load/run.ts",
-    "load:smoke": "tsx scripts/load/run.ts --rate 20 --duration 5s"
+    "worker": "npm run worker -w @payflow/api"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

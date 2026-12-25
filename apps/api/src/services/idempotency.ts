@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+﻿import { and, eq } from "drizzle-orm";
 import type { Db } from "../db";
-import { idempotencyRecords, type IdempotencyRow } from "../schema";
+import { idempotencyRecords, type IdempotencyRecordRow } from "../schema";
 import { addHours, errors, newId, nowIso } from "../domain";
 
 export interface IdempotencyInput {
@@ -25,7 +25,7 @@ export type IdempotentResult<T> =
 function findRecord(
   db: Db,
   input: IdempotencyInput,
-): IdempotencyRow | undefined {
+): IdempotencyRecordRow | undefined {
   return db
     .select()
     .from(idempotencyRecords)
@@ -39,7 +39,7 @@ function findRecord(
     .get();
 }
 
-function replay(record: IdempotencyRow): IdempotentResult<never> {
+function replay(record: IdempotencyRecordRow): IdempotentResult<never> {
   return {
     kind: "replay",
     status: record.responseStatus ?? 200,
@@ -56,7 +56,7 @@ function isUniqueViolation(err: unknown): boolean {
   );
 }
 
-function isExpired(record: IdempotencyRow, now: string): boolean {
+function isExpired(record: IdempotencyRecordRow, now: string): boolean {
   return Date.parse(record.expiresAt) <= Date.parse(now);
 }
 
