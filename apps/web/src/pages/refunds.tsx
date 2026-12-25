@@ -3,90 +3,54 @@ import { useState } from "react";
 import { api, type Refund } from "../lib/api";
 import { formatCurrency, formatDate } from "../lib/utils";
 import { StatusBadge } from "../components/status";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  ErrorBox,
-  Select,
-  Spinner,
-  Table,
-  Td,
-  Th,
-} from "../components/ui";
+import { Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBox, Select, Spinner, Table, Td, Th } from "../components/ui";
+
+const STATUSES = ["all", "reserved", "processing", "succeeded", "failed", "canceled", "unknown"] as const;
 
 export function RefundsPage() {
-  const [status, setStatus] = useState("all");
+  const [status, setStatus] = useState<(typeof STATUSES)[number]>("all");
   const refunds = useQuery({
     queryKey: ["refunds", status],
-    queryFn: () =>
-      api.refunds({
-        limit: 25,
-        status: (status === "all" ? null : status) as any,
-      }),
+    queryFn: () => api.refunds({ limit: 25, status: (status === "all" ? null : status) as any }),
+    refetchInterval: 4000,
   });
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl">Refunds</h1>
-        <p className="text-sm text-muted-foreground">
-          Track refund requests and outcomes.
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">Refunds</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Track refund requests and their processing status.</p>
       </div>
 
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Refunds</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between gap-4">
+          <CardTitle>Refund history</CardTitle>
           <div className="w-48">
-            <Select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="all">All statuses</option>
-              <option value="reserved">reserved</option>
-              <option value="processing">processing</option>
-              <option value="succeeded">succeeded</option>
-              <option value="failed">failed</option>
-              <option value="canceled">canceled</option>
-              <option value="unknown">unknown</option>
+            <Select value={status} onChange={(e) => setStatus(e.target.value as any)} aria-label="Filter by status">
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>{s === "all" ? "All statuses" : s}</option>
+              ))}
             </Select>
           </div>
         </CardHeader>
         <CardContent>
-          {refunds.isLoading ? (
-            <Spinner />
-          ) : refunds.error ? (
-            <ErrorBox error={refunds.error} />
-          ) : refunds.data?.data.length ? (
+          {refunds.isLoading ? <Spinner /> : refunds.error ? <ErrorBox error={refunds.error} /> : refunds.data?.data.length ? (
             <Table>
-              <thead>
-                <tr>
-                  <Th>ID</Th>
-                  <Th>Payment</Th>
-                  <Th>Status</Th>
-                  <Th>Amount</Th>
-                  <Th>Created</Th>
-                </tr>
-              </thead>
+              <thead><tr><Th>ID</Th><Th>Payment</Th><Th>Status</Th><Th>Amount</Th><Th>Created</Th></tr></thead>
               <tbody>
-                {refunds.data.data.map((r: Refund) => (
-                  <tr key={r.id} className="border-b border-border/40">
-                    <Td className="font-mono text-xs">{r.id}</Td>
-                    <Td className="font-mono text-xs">{r.payment_id}</Td>
-                    <Td>
-                      <StatusBadge status={r.status} />
-                    </Td>
-                    <Td>{formatCurrency(r.amount_minor)}</Td>
-                    <Td>{formatDate(r.created_at)}</Td>
+                {refunds.data.data.map((refund: Refund) => (
+                  <tr key={refund.id} className="border-b border-border/40">
+                    <Td className="font-mono text-xs">{refund.id}</Td>
+                    <Td className="font-mono text-xs">{refund.payment_id}</Td>
+                    <Td><StatusBadge status={refund.status} kind="refund" /></Td>
+                    <Td>{formatCurrency(refund.amount_minor)}</Td>
+                    <Td>{formatDate(refund.created_at)}</Td>
                   </tr>
                 ))}
               </tbody>
             </Table>
           ) : (
-            <EmptyState
-              title="No refunds yet"
-              description="Refunds appear when you refund a succeeded payment."
-            />
+            <EmptyState title="No refunds found" description="Refunds appear after you refund a succeeded payment." />
           )}
         </CardContent>
       </Card>
