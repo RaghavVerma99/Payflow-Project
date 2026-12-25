@@ -1,4 +1,4 @@
-﻿# PayFlow
+# PayFlow
 
 PayFlow is a local **payment-processing simulator** built with Fastify, SQLite, and React. It models the core mechanics of a payment system: idempotent API requests, asynchronous processing, refunds, double-entry ledger posting, and signed webhook delivery.
 

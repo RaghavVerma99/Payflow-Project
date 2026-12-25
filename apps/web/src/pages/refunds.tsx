@@ -1,4 +1,4 @@
-﻿import { useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, type Refund } from "../lib/api";
 import { formatCurrency, formatDate } from "../lib/utils";

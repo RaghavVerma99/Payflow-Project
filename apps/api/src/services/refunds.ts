@@ -1,4 +1,4 @@
-﻿import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import type { Db } from "../db";
 import { payments, refunds, type RefundRow } from "../schema";
 import {

@@ -1,4 +1,4 @@
-﻿export type PaymentStatus =
+export type PaymentStatus =
   | "created"
   | "processing"
   | "succeeded"

@@ -1,4 +1,4 @@
-﻿export const API_VERSION = "1.0.0";
+export const API_VERSION = "1.0.0";
 export const API_TITLE = "PayFlow Simulator API";
 export const API_DESCRIPTION =
   "A local payment-processing simulator. It creates idempotent payments, simulates processor outcomes, applies refunds with double-entry ledger posting, and delivers signed webhooks from an outbox.";

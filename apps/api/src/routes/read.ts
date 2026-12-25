@@ -1,4 +1,4 @@
-﻿import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { decodeCursor } from "../domain";
 import {

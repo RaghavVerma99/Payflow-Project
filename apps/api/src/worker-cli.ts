@@ -1,4 +1,4 @@
-﻿import { loadConfig } from "./config";
+import { loadConfig } from "./config";
 import { createDb } from "./db";
 import { newId } from "./domain";
 import { startWorker } from "./worker";

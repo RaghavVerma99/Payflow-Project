@@ -1,4 +1,4 @@
-﻿import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, lt, or } from "drizzle-orm";
 import type { Db } from "../db";
 import {
   paymentAttempts,

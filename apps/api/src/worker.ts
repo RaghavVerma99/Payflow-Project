@@ -1,4 +1,4 @@
-﻿import { and, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { AppConfig } from "./config";
 import type { Db } from "./db";
 import { addPaymentEvent, transitionPayment } from "./services/payments";
