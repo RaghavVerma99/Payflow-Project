@@ -25,7 +25,6 @@ import { Toaster } from "sonner";
 import { useAuth } from "../lib/auth";
 import { useTheme } from "../lib/theme";
 import { cn } from "../lib/utils";
-import { SystemStrip } from "./system-strip";
 import { Button } from "./ui";
 
 const NAV = [
@@ -354,8 +353,6 @@ export function AppShell() {
             <span>âŒ˜</span>K
           </kbd>
         </header>
-
-        <SystemStrip />
 
         <main className="mx-auto w-full max-w-[1480px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <div key={location.pathname} className="animate-page">
