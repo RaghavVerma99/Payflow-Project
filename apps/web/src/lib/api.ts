@@ -187,29 +187,6 @@ export interface ApiKey {
   status: "active" | "revoked";
 }
 
-export interface Job {
-  id: string;
-  kind: string;
-  aggregate_id: string | null;
-  status:
-    "pending" | "retrying" | "running" | "succeeded" | "dead" | "canceled";
-  attempts: number;
-  max_attempts: number;
-  next_run_at: string;
-  last_error: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface JobsResponse {
-  data: Job[];
-  summary: {
-    by_status: Record<string, number>;
-    oldest_active_at: string | null;
-    oldest_active_age_seconds: number | null;
-  };
-}
-
 export interface Merchant {
   object: "merchant";
   id: string;
@@ -450,11 +427,4 @@ export const api = {
     }),
   revokeApiKey: (id: string) =>
     request<ApiKey>(`/v1/api_keys/${id}/revoke`, { method: "POST" }),
-
-  jobs: (params?: { limit?: number; status?: string }) =>
-    request<JobsResponse>(
-      `/v1/jobs${queryString({ limit: params?.limit, status: params?.status })}`,
-    ),
-  retryJob: (id: string) =>
-    request<Job>(`/v1/jobs/${id}/retry`, { method: "POST" }),
 };

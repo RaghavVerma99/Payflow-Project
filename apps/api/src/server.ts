@@ -30,7 +30,10 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
 try {
   await app.listen({ host: app.config.host, port: app.config.port });
-  app.log.info({ port: app.config.port, env: app.config.env, worker: Boolean(worker) }, "payflow.ready");
+  app.log.info(
+    { port: app.config.port, env: app.config.env, worker: Boolean(worker) },
+    "payflow.ready",
+  );
 } catch (error) {
   app.log.error({ err: error }, "payflow.listen_failed");
   process.exit(1);

@@ -11,12 +11,20 @@ const worker = startWorker({
   config,
   workerId: newId("wkr"),
   logger: {
-    info: (obj, message) => console.log(JSON.stringify({ level: "info", message, ...obj })),
-    error: (obj, message) => console.error(JSON.stringify({ level: "error", message, ...obj })),
+    info: (obj, message) =>
+      console.log(JSON.stringify({ level: "info", message, ...obj })),
+    error: (obj, message) =>
+      console.error(JSON.stringify({ level: "error", message, ...obj })),
   },
 });
 
-console.log(JSON.stringify({ service: "payflow-worker", db: config.dbPath, poll_ms: config.workerPollMs }));
+console.log(
+  JSON.stringify({
+    service: "payflow-worker",
+    db: config.dbPath,
+    poll_ms: config.workerPollMs,
+  }),
+);
 
 let closing = false;
 const shutdown = (signal: string) => {

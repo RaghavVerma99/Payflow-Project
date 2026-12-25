@@ -32,27 +32,27 @@ npm run dev
 
 ## Scripts
 
-| Command | Description |
-|---|---|
-| `npm run dev` | Start API and web in development mode |
-| `npm run seed` | Create local demo data / API key |
-| `npm run seed:reset` | Reset the local SQLite DB and reseed |
-| `npm run typecheck` | Type-check API and web |
-| `npm test` | Run tests |
-| `npm run build` | Build web and API |
-| `npm run verify` | Type-check, test, and build |
+| Command              | Description                           |
+| -------------------- | ------------------------------------- |
+| `npm run dev`        | Start API and web in development mode |
+| `npm run seed`       | Create local demo data / API key      |
+| `npm run seed:reset` | Reset the local SQLite DB and reseed  |
+| `npm run typecheck`  | Type-check API and web                |
+| `npm test`           | Run tests                             |
+| `npm run build`      | Build web and API                     |
+| `npm run verify`     | Type-check, test, and build           |
 
 ## Configuration
 
 The API reads environment variables directly (see `.env.example`).
 
-| Variable | Purpose |
-|---|---|
-| `PAYFLOW_DB_PATH` | SQLite database path (default: `./data/payflow.db`) |
-| `PAYFLOW_API_KEY_PEPPER` | Secret used to hash API keys (required in production) |
+| Variable                           | Purpose                                                        |
+| ---------------------------------- | -------------------------------------------------------------- |
+| `PAYFLOW_DB_PATH`                  | SQLite database path (default: `./data/payflow.db`)            |
+| `PAYFLOW_API_KEY_PEPPER`           | Secret used to hash API keys (required in production)          |
 | `PAYFLOW_ALLOW_SIMULATOR_CONTROLS` | Enables scenario overrides (`false` recommended in production) |
-| `PAYFLOW_WORKER_ENABLED` | Runs the in-process background worker |
-| `PAYFLOW_WORKER_POLL_MS` | Worker poll interval |
+| `PAYFLOW_WORKER_ENABLED`           | Runs the in-process background worker                          |
+| `PAYFLOW_WORKER_POLL_MS`           | Worker poll interval                                           |
 
 ## Project structure
 
