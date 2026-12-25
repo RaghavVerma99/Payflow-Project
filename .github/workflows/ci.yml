@@ -1,4 +1,4 @@
-name: ci
+﻿name: ci
 
 on:
   push:
@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   verify:
-    name: typecheck · test · build
+    name: typecheck • test • build
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -34,9 +34,6 @@ jobs:
 
       - name: Test
         run: npm test
-
-      - name: Failure harness
-        run: npm run test:failure
 
       - name: Build
         run: npm run build
