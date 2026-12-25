@@ -1,4 +1,4 @@
-import { createApp } from "./app";
+﻿import { createApp } from "./app";
 import { newId } from "./domain";
 import { startWorker } from "./worker";
 
@@ -13,22 +13,16 @@ const worker = app.config.workerEnabled
   : null;
 
 let closing = false;
-
 async function shutdown(signal: string): Promise<void> {
   if (closing) return;
   closing = true;
   app.log.info({ signal }, "shutdown.start");
   try {
     await worker?.stop(5000);
-  } catch (error) {
-    app.log.error({ err: error }, "shutdown.worker_error");
-  }
-  try {
+  } finally {
     await app.close();
-  } catch (error) {
-    app.log.error({ err: error }, "shutdown.error");
+    process.exit(0);
   }
-  process.exit(0);
 }
 
 process.on("SIGINT", () => void shutdown("SIGINT"));
@@ -36,15 +30,7 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
 try {
   await app.listen({ host: app.config.host, port: app.config.port });
-  app.log.info(
-    {
-      port: app.config.port,
-      environment: app.config.env,
-      worker: Boolean(worker),
-      docs: `http://localhost:${app.config.port}/docs`,
-    },
-    "payflow.ready",
-  );
+  app.log.info({ port: app.config.port, env: app.config.env, worker: Boolean(worker) }, "payflow.ready");
 } catch (error) {
   app.log.error({ err: error }, "payflow.listen_failed");
   process.exit(1);
