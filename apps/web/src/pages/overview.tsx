@@ -2,51 +2,38 @@
 import { api } from "../lib/api";
 import { formatCurrency } from "../lib/utils";
 import { StatusBadge } from "../components/status";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  ErrorBox,
-  Spinner,
-  Table,
-  Td,
-  Th,
-} from "../components/ui";
+import { Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBox, Spinner, Table, Td, Th } from "../components/ui";
 
 export function OverviewPage() {
-  const overview = useQuery({ queryKey: ["overview"], queryFn: api.overview });
+  const overview = useQuery({ queryKey: ["overview"], queryFn: api.overview, refetchInterval: 5000 });
 
   if (overview.isLoading) return <Spinner />;
   if (overview.error) return <ErrorBox error={overview.error} />;
   const data = overview.data;
   if (!data) return null;
 
-  const cards = [
+  const metrics = [
     { label: "Total payments", value: String(data.payments.total) },
     { label: "Success rate", value: `${data.payments.success_rate}%` },
     { label: "Gross volume", value: formatCurrency(data.volume.gross_minor) },
-    { label: "Net volume", value: formatCurrency(data.volume.net_minor) },
     { label: "Refunded", value: formatCurrency(data.volume.refunded_minor) },
-    { label: "Ledger balanced", value: data.ledger.balanced ? "Yes" : "No" },
+    { label: "Net volume", value: formatCurrency(data.volume.net_minor) },
+    { label: "Ledger balanced", value: data.ledger.balanced ? "Yes" : "Check ledger" },
   ];
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl">Overview</h1>
-        <p className="text-sm text-muted-foreground">
-          A snapshot of payments, refunds, and ledger health.
-        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Payment activity, refund volume, and ledger health.</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
-        {cards.map((c) => (
-          <Card key={c.label}>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+        {metrics.map((metric) => (
+          <Card key={metric.label}>
             <CardContent className="p-4">
-              <div className="text-xs text-muted-foreground">{c.label}</div>
-              <div className="mt-2 text-2xl font-semibold">{c.value}</div>
+              <p className="text-xs text-muted-foreground">{metric.label}</p>
+              <p className="mt-2 text-2xl font-semibold">{metric.value}</p>
             </CardContent>
           </Card>
         ))}
@@ -68,23 +55,18 @@ export function OverviewPage() {
                 </tr>
               </thead>
               <tbody>
-                {data.recent_payments.map((p) => (
-                  <tr key={p.id} className="border-b border-border/40">
-                    <Td className="font-mono text-xs">{p.id}</Td>
-                    <Td>
-                      <StatusBadge status={p.status} />
-                    </Td>
-                    <Td>{formatCurrency(p.amount_minor)}</Td>
-                    <Td>{new Date(p.created_at).toLocaleString()}</Td>
+                {data.recent_payments.map((payment) => (
+                  <tr key={payment.id} className="border-b border-border/40">
+                    <Td className="font-mono text-xs">{payment.id}</Td>
+                    <Td><StatusBadge status={payment.status} /></Td>
+                    <Td>{formatCurrency(payment.amount_minor)}</Td>
+                    <Td>{new Date(payment.created_at).toLocaleString()}</Td>
                   </tr>
                 ))}
               </tbody>
             </Table>
           ) : (
-            <EmptyState
-              title="No payments yet"
-              description="Create a payment to get started."
-            />
+            <EmptyState title="No payments yet" description="Create a payment to see activity here." />
           )}
         </CardContent>
       </Card>
