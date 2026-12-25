@@ -2,10 +2,25 @@
 import { api } from "../lib/api";
 import { formatCurrency } from "../lib/utils";
 import { StatusBadge } from "../components/status";
-import { Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBox, Spinner, Table, Td, Th } from "../components/ui";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorBox,
+  Spinner,
+  Table,
+  Td,
+  Th,
+} from "../components/ui";
 
 export function OverviewPage() {
-  const overview = useQuery({ queryKey: ["overview"], queryFn: api.overview, refetchInterval: 5000 });
+  const overview = useQuery({
+    queryKey: ["overview"],
+    queryFn: api.overview,
+    refetchInterval: 5000,
+  });
 
   if (overview.isLoading) return <Spinner />;
   if (overview.error) return <ErrorBox error={overview.error} />;
@@ -18,14 +33,19 @@ export function OverviewPage() {
     { label: "Gross volume", value: formatCurrency(data.volume.gross_minor) },
     { label: "Refunded", value: formatCurrency(data.volume.refunded_minor) },
     { label: "Net volume", value: formatCurrency(data.volume.net_minor) },
-    { label: "Ledger balanced", value: data.ledger.balanced ? "Yes" : "Check ledger" },
+    {
+      label: "Ledger balanced",
+      value: data.ledger.balanced ? "Yes" : "Check ledger",
+    },
   ];
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Payment activity, refund volume, and ledger health.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Payment activity, refund volume, and ledger health.
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
@@ -58,7 +78,9 @@ export function OverviewPage() {
                 {data.recent_payments.map((payment) => (
                   <tr key={payment.id} className="border-b border-border/40">
                     <Td className="font-mono text-xs">{payment.id}</Td>
-                    <Td><StatusBadge status={payment.status} /></Td>
+                    <Td>
+                      <StatusBadge status={payment.status} />
+                    </Td>
                     <Td>{formatCurrency(payment.amount_minor)}</Td>
                     <Td>{new Date(payment.created_at).toLocaleString()}</Td>
                   </tr>
@@ -66,7 +88,10 @@ export function OverviewPage() {
               </tbody>
             </Table>
           ) : (
-            <EmptyState title="No payments yet" description="Create a payment to see activity here." />
+            <EmptyState
+              title="No payments yet"
+              description="Create a payment to see activity here."
+            />
           )}
         </CardContent>
       </Card>

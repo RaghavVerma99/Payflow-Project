@@ -23,7 +23,12 @@ const NAV = [
 
 export function Logo({ className }: { className?: string }) {
   return (
-    <div className={cn("flex items-center gap-2 font-semibold tracking-tight", className)}>
+    <div
+      className={cn(
+        "flex items-center gap-2 font-semibold tracking-tight",
+        className,
+      )}
+    >
       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground text-sm">
         P
       </div>
@@ -36,8 +41,11 @@ export function AppShell() {
   const { merchant, logout } = useAuth();
   const location = useLocation();
   const title =
-    NAV.find((item) => (item.to === "/" ? location.pathname === "/" : location.pathname.startsWith(item.to)))?.label ??
-    "Console";
+    NAV.find((item) =>
+      item.to === "/"
+        ? location.pathname === "/"
+        : location.pathname.startsWith(item.to),
+    )?.label ?? "Console";
 
   return (
     <div className="min-h-dvh bg-background text-foreground md:grid md:grid-cols-[240px_1fr]">
@@ -45,7 +53,9 @@ export function AppShell() {
         <div className="flex h-full flex-col p-4">
           <div className="px-2 py-3">
             <Logo />
-            <p className="mt-2 text-xs text-muted-foreground">Payment simulator console</p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Payment simulator console
+            </p>
           </div>
 
           <nav className="mt-4 space-y-1">
@@ -74,9 +84,18 @@ export function AppShell() {
 
           <div className="mt-auto rounded-lg border border-border/70 bg-background/60 p-3">
             <div className="text-xs text-muted-foreground">Signed in as</div>
-            <div className="mt-1 truncate text-sm font-medium">{merchant?.name ?? "Merchant"}</div>
-            <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{merchant?.id}</div>
-            <Button variant="ghost" size="sm" className="mt-3 w-full justify-start px-2" onClick={logout}>
+            <div className="mt-1 truncate text-sm font-medium">
+              {merchant?.name ?? "Merchant"}
+            </div>
+            <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
+              {merchant?.id}
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-3 w-full justify-start px-2"
+              onClick={logout}
+            >
               <LogOut className="mr-2 h-4 w-4" />
               Sign out
             </Button>

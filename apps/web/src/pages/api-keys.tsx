@@ -3,7 +3,21 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { api, type ApiKey } from "../lib/api";
 import { formatDate } from "../lib/utils";
-import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBox, Input, Label, Spinner, Table, Td, Th } from "../components/ui";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorBox,
+  Input,
+  Label,
+  Spinner,
+  Table,
+  Td,
+  Th,
+} from "../components/ui";
 
 export function ApiKeysPage() {
   const qc = useQueryClient();
@@ -36,34 +50,63 @@ export function ApiKeysPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">API keys</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Create and revoke merchant API keys for the simulator.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Create and revoke merchant API keys for the simulator.
+        </p>
       </div>
 
       <Card>
-        <CardHeader><CardTitle>Create API key</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle>Create API key</CardTitle>
+        </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
             <div className="space-y-1">
               <Label htmlFor="key-name">Name (optional)</Label>
-              <Input id="key-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Local test key" />
+              <Input
+                id="key-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Local test key"
+              />
             </div>
-            <Button onClick={() => create.mutate()} disabled={create.isPending}>Create key</Button>
+            <Button onClick={() => create.mutate()} disabled={create.isPending}>
+              Create key
+            </Button>
           </div>
           {createdSecret ? (
             <div className="rounded-lg border border-border/70 bg-muted/30 p-3">
-              <p className="text-xs text-muted-foreground">New key (copy now — it is shown only once)</p>
-              <p className="mt-2 break-all font-mono text-sm">{createdSecret}</p>
+              <p className="text-xs text-muted-foreground">
+                New key (copy now — it is shown only once)
+              </p>
+              <p className="mt-2 break-all font-mono text-sm">
+                {createdSecret}
+              </p>
             </div>
           ) : null}
         </CardContent>
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>Existing keys</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle>Existing keys</CardTitle>
+        </CardHeader>
         <CardContent>
-          {keys.isLoading ? <Spinner /> : keys.error ? <ErrorBox error={keys.error} /> : keys.data?.data.length ? (
+          {keys.isLoading ? (
+            <Spinner />
+          ) : keys.error ? (
+            <ErrorBox error={keys.error} />
+          ) : keys.data?.data.length ? (
             <Table>
-              <thead><tr><Th>Name</Th><Th>Prefix</Th><Th>Status</Th><Th>Created</Th><Th></Th></tr></thead>
+              <thead>
+                <tr>
+                  <Th>Name</Th>
+                  <Th>Prefix</Th>
+                  <Th>Status</Th>
+                  <Th>Created</Th>
+                  <Th></Th>
+                </tr>
+              </thead>
               <tbody>
                 {keys.data.data.map((key: ApiKey) => (
                   <tr key={key.id} className="border-b border-border/40">
@@ -71,12 +114,27 @@ export function ApiKeysPage() {
                     <Td className="font-mono text-xs">{key.prefix}</Td>
                     <Td>{key.status}</Td>
                     <Td>{formatDate(key.created_at)}</Td>
-                    <Td>{key.status === "active" ? <Button variant="ghost" size="sm" onClick={() => revoke.mutate(key.id)}>Revoke</Button> : null}</Td>
+                    <Td>
+                      {key.status === "active" ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => revoke.mutate(key.id)}
+                        >
+                          Revoke
+                        </Button>
+                      ) : null}
+                    </Td>
                   </tr>
                 ))}
               </tbody>
             </Table>
-          ) : <EmptyState title="No API keys" description="Create a key to authenticate API requests." />}
+          ) : (
+            <EmptyState
+              title="No API keys"
+              description="Create a key to authenticate API requests."
+            />
+          )}
         </CardContent>
       </Card>
     </div>
