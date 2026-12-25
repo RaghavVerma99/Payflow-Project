@@ -9,7 +9,6 @@ import {
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../components/layout";
-import { Reveal } from "../components/motion";
 import { IdText, SourceBadge } from "../components/status";
 import {
   Badge,
@@ -81,7 +80,7 @@ export function LedgerPage() {
         }
       />
 
-      <Reveal>
+      <>
         <Card
           className={cn(
             "relative overflow-hidden",
@@ -133,7 +132,7 @@ export function LedgerPage() {
             </div>
           </CardContent>
         </Card>
-      </Reveal>
+      </>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {accountsQuery.isLoading
@@ -141,7 +140,7 @@ export function LedgerPage() {
               <Skeleton key={index} className="h-44 w-full rounded-2xl" />
             ))
           : accountsQuery.data?.data.map((account, index) => (
-              <Reveal key={account.id} delay={index * 70}>
+              <>
                 <Card className="hover-lift relative h-full overflow-hidden">
                   <div className="pointer-events-none absolute -right-12 -top-16 size-44 rounded-full border border-primary/10" />
                   <CardContent className="relative p-6">
@@ -181,11 +180,11 @@ export function LedgerPage() {
                     </div>
                   </CardContent>
                 </Card>
-              </Reveal>
+              </>
             ))}
       </div>
 
-      <Reveal>
+      <>
         <Card className="mt-3 overflow-hidden">
           <CardHeader className="flex-row items-start justify-between space-y-0">
             <div>
@@ -302,7 +301,7 @@ export function LedgerPage() {
             </div>
           ) : null}
         </Card>
-      </Reveal>
+      </>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/60 bg-background/20 px-4 py-3 text-[10px] text-muted-foreground">
         <p>
